@@ -53,10 +53,10 @@
 ## 直すとき
 
 - `core.js` … 画面とサーバーが共通で使う処理
-- `app.js` / `style.css` … 画面（アイコンは `app.js` の `ICONS`）
+- `app.js` / `style.css` / `theme.js` … 画面。色は `style.css` の先頭（ダークとライト）（アイコンは `app.js` の `ICONS`）
 - `numbers.woff2` … 数字用の書体 Sofia Sans Condensed（SIL Open Font License、`numbers-LICENSE.txt`）
 - `tools/server.js` … サーバー
 
 `core.js` か `tools/server.js` を直したら `node tools/build.mjs` で `gas/Code.gs` を作り直し、Apps Scriptに貼り直して「デプロイを管理 > 編集 > 新バージョン」で更新します（URLは変わりません）。
 
-画面のファイルを直したら、`sw.js` の `soufu-v6` の数字を1つ上げてください。
+画面のファイルを直したら、`sw.js` の `soufu-v7` の数字を1つ上げてください。

@@ -25,7 +25,7 @@ let conn = read('conn', null); // { mode: 'gas'|'local', url, pass }
 let q = read('queue', null) || { client: newId().replace(/-/g, '').slice(0, 24), next: 1, sent: 0, ops: [] };
 let saved = read('base', null) || { state: Core.emptyState(), digest: '', at: 0 };
 let failed = read('failed', []);
-let ui = Object.assign({ when: 'next', store: '', req: 'open', cls: CLASSES[0], pane: 'ship', find: '' }, read('ui', {}), { find: '' });
+let ui = Object.assign({ when: 'next', theme: 'dark', req: 'open', cls: CLASSES[0], pane: 'ship', find: '' }, read('ui', {}), { find: '' });
 let view;
 
 const copy = o => JSON.parse(JSON.stringify(o));
@@ -188,7 +188,7 @@ const ICONS = {
   store: '<path d="M4 10v10h16V10M3 9l2-5h14l2 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM10 20v-6h4v6"/>',
   gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
   more: '<path d="M12 5.500v.1M12 12v.1M12 18.500v.1" stroke-width="3.500"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', back: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', go: '<path d="M9.5 5.500 16 12l-6.500 6.500"/>', back: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
   cal: '<path d="M4 5.5h16V20H4zM4 10h16M8 3v4M16 3v4"/>',
   print: '<path d="M7 9V3h10v6M7 17H3V9h18v8h-4M7 14h10v7H7z"/>',
   pdf: '<path d="M5 3h9l5 5v13H5zM14 3v5h5M12 11v6M9.3 14.5 12 17.2l2.7-2.7"/>',
@@ -216,7 +216,8 @@ function left(L) {
   const r = TRUCK_LIMIT - L.carts;
   return r < 0 ? `<span class="left over">超過<span class="b">${-r}</span></span>` : r === 0 ? '<span class="left" style="font-size:17px;font-weight:700">満車</span>' : `<span class="left">あと<span class="b">${r}</span></span>`;
 }
-const goesTo = (t, store) => view.shipments.some(s => s.tripId === t.id && s.number === store.number);
+/** 店舗の便。id が 'none' なら、店舗が決まっていない便。 */
+const tripsOf = id => view.trips.filter(t => (id === 'none' ? !Core.find(view.stores, t.storeId) : t.storeId === id)).sort(byTime);
 const tallyOf = id => view.tallies.filter(x => x.storeId === id && (x.carts || x.oricons));
 /** 案内板の1行：時刻・あと何台 */
 const dep = (t, L) => `<span class="dep"><span class="b time">${clock(t.time)}</span>${left(L)}`;
@@ -237,30 +238,29 @@ const seg = (name, val, opts) => `<div class="seg" role="group">${opts.map(([v, 
 
 /* ============================================================ 画面 */
 function route() {
-  const [, tab = 'trips', id = ''] = location.hash.slice(1).split('/');
-  return { tab: ['trips', 'requests', 'stores', 'settings'].includes(tab) ? tab : 'trips', id: decodeURIComponent(id) };
+  const [, tab = 'stores', id = ''] = location.hash.slice(1).split('/');
+  return { tab: ['requests', 'stores', 'settings'].includes(tab) || (tab === 'trips' && id) ? tab : 'stores', id: decodeURIComponent(id) };
 }
 
-function tripList(cur) {
-  const today = ymd(new Date());
-  let list = view.trips.filter(t => !ui.store || goesTo(t, storeOf(ui.store))).sort(byTime);
-  list = ui.when === 'next' ? list.filter(t => t.date >= today) : list.filter(t => t.date < today).reverse().slice(0, 100);
+/** 店舗の中の便の一覧 */
+function tripRows(storeId, cur) {
+  const today = ymd(new Date()), past = ui.when === 'past';
+  const all = tripsOf(storeId);
+  const list = past ? all.filter(t => t.date < today).reverse().slice(0, 100) : all.filter(t => t.date >= today);
+  if (!list.length) return `<div class="empty">${ico('truck')}<p>${past ? '過去の便はありません。' : '今日以降の便はありません。'}</p></div>`;
   let day = '', html = '';
   list.forEach(t => {
     const L = Core.load(view, t.id);
     if (t.date !== day) { html += (day ? '</ul>' : '') + `<h2 class="day">${dayLabel(t.date)}</h2><ul class="rows">`; day = t.date; }
     html += `<li><a class="row" href="#/trips/${esc(t.id)}" ${t.id === cur ? 'aria-current="true"' : ''}>${dep(t, L)}<span class="meta">${qty('カゴ車', L.carts)}${qty('オリコン', L.oricons)}${L.items ? qty('準備', L.ready + '/' + L.items) : ''}</span></span></a></li>`;
   });
-  html += day ? '</ul>' : '';
-  if (!list.length) {
-    html = `<div class="empty">${ico('truck')}<p>${ui.store ? 'この店舗へ行く便はありません。' : ui.when === 'next' ? '今日以降の便はありません。' : '過去の便はありません。'}</p></div>`;
-  }
-  return `<div class="tools">${seg('when', ui.when, [['next', '今日以降'], ['past', '過去']])}${view.stores.length > 1 ? `<select class="in" data-ui="store" aria-label="店舗でしぼる"><option value="">すべての店舗</option>${[...view.stores].sort(byNo).map(s => `<option value="${esc(s.id)}" ${s.id === ui.store ? 'selected' : ''}>${full(s)}</option>`).join('')}</select>` : ''}</div>${html}`;
+  return html + '</ul>';
 }
+const whenSeg = extra => seg('when', ui.when === 'tally' && !extra ? 'next' : ui.when, [['next', '今日以降'], ['past', '過去']].concat(extra ? [['tally', '商品の集計']] : []));
 
 function tripPage(t) {
   const L = Core.load(view, t.id), rest = TRUCK_LIMIT - L.carts;
-  const counted = t.date >= ymd(new Date()) ? [...view.stores].sort(byNo).filter(s => tallyOf(s.id).length) : [];
+  const counted = t.date >= ymd(new Date()) ? view.stores.filter(s => s.id === t.storeId && tallyOf(s.id).length) : [];
   const waiting = view.requests.filter(r => !r.shipmentId).length;
   const ships = `${L.shipments.length ? `<ul class="rows" style="border-top:0">${L.shipments.map(s => `<li class="row"><div class="line"><span class="b no">${esc(s.number)}</span><span class="name">${esc(s.name)}</span><button class="text" data-act="ship-edit" data-id="${esc(s.id)}">${ico('edit')}編集</button></div><div class="line"><span class="qs">${qty('カゴ車', s.carts)}${qty('オリコン', s.oricons)}</span></div>${checks('ship', s, s.items)}${s.items.length > 2 && !Core.allReady(s.items) ? `<button class="text" style="padding-left:0" data-act="ship-all" data-id="${esc(s.id)}">${ico('check')}すべて準備済みにする</button>` : ''}</li>`).join('')}</ul>` : `<div class="empty">${ico('crate')}<p>まだ明細がありません。</p></div>`}
   ${waiting ? `<div class="btns"><a class="btn small" href="#/requests">${ico('memo')}未振分の依頼 ${waiting}件を見る</a></div>` : ''}`;
@@ -293,25 +293,28 @@ function requestList() {
 }
 
 function storeList(cur) {
-  return view.stores.length ? `<ul class="rows" style="margin-top:-16px;border-top:0">${[...view.stores].sort(byNo).map(s => `<li><a class="row" href="#/stores/${esc(s.id)}" ${s.id === cur ? 'aria-current="true"' : ''}><span class="dep"><span class="b time" style="min-width:0">${esc(s.number)}</span><span class="name">${esc(s.name)}</span><span></span><span class="meta"><span>レンタル</span>${qty('カゴ車', s.rentalCarts)}${qty('オリコン', s.rentalOricons)}</span></span></a></li>`).join('')}</ul>`
-    : `<div class="empty">${ico('store')}<p>店舗がまだ登録されていません。</p></div>`;
+  const today = ymd(new Date()), loose = tripsOf('none').length;
+  const rows = [...view.stores].sort(byNo).map(s => {
+    const next = tripsOf(s.id).filter(t => t.date >= today);
+    return `<li><a class="row" href="#/stores/${esc(s.id)}" ${s.id === cur ? 'aria-current="true"' : ''}><span class="dep"><span class="b time num">${esc(s.number)}</span><span class="name">${esc(s.name)}</span>${ico('go')}<span class="meta">${next.length ? `<span>次の便　${dayLabel(next[0].date)} <span class="b">${clock(next[0].time)}</span></span>${next.length > 1 ? `<span>ほか${next.length - 1}便</span>` : ''}` : '<span>予定の便なし</span>'}</span></span></a></li>`;
+  });
+  if (loose) rows.push(`<li><a class="row" href="#/stores/none" ${cur === 'none' ? 'aria-current="true"' : ''}><span class="dep"><span class="name" style="grid-column:1/3">店舗が決まっていない便</span>${ico('go')}<span class="meta">${loose}便</span></span></a></li>`);
+  return rows.length ? `<ul class="rows first">${rows.join('')}</ul>` : `<div class="empty">${ico('store')}<p>はじめに店舗を登録してください。<br>店舗の中に便を作っていきます。</p></div>`;
 }
 function storePage(s) {
-  const today = ymd(new Date());
-  const trips = view.trips.filter(t => t.date >= today && goesTo(t, s)).sort(byTime);
-  const has = tallyOf(s.id).length;
+  if (!s.id) return `<div class="head"><div class="who"><h2>店舗が決まっていない便</h2><p class="sub">便を開き、右上の「︙」から店舗を選べます。</p></div></div>${whenSeg()}${tripRows('none')}<div class="pad"></div>`;
+  const tally = ui.when === 'tally';
   return `<div class="head"><span class="b time">${esc(s.number)}</span><div class="who"><h2>${esc(s.name)}</h2><p class="meta" style="margin:2px 0 0"><span>レンタル</span>${qty('カゴ車', s.rentalCarts)}${qty('オリコン', s.rentalOricons)}</p></div><button class="text" data-act="store-edit">${ico('edit')}編集</button></div>
-  <section style="margin-top:20px"><h2>この店舗へ行く便</h2>
-  ${trips.length ? `<ul class="rows">${trips.map(t => { const L = Core.load(view, t.id); return `<li><a class="row" href="#/trips/${esc(t.id)}"><span class="dep"><span class="b time">${clock(t.time)}</span><span class="name">${dayLabel(t.date)}</span>${left(L)}</span></a></li>`; }).join('')}</ul>` : '<p class="sub">予定の便はありません。</p>'}</section>
-  <section><h2>商品の集計</h2><p class="sub">売場で数えた台数を入れておき、あとで便にまとめて足せます。</p>
-  <div class="panel" style="margin-top:10px">${catGrid('tally', c => Core.find(view.tallies, s.id + ':' + c) || { carts: 0, oricons: 0 })}</div></section><div class="end"></div>
-  <div class="bar"><button class="btn main" data-act="tally-apply" data-store="${esc(s.id)}" ${has ? '' : 'disabled'}>${ico('assign')}集計を便に反映</button></div>`;
+  ${whenSeg(true)}
+  ${tally ? `<p class="sub" style="margin-top:14px">売場で数えた台数を入れておき、あとで便にまとめて足せます。</p>${catGrid('tally', c => Core.find(view.tallies, s.id + ':' + c) || { carts: 0, oricons: 0 })}` : tripRows(s.id)}<div class="end"></div>
+  <div class="bar">${tally ? `<button class="btn main" data-act="tally-apply" data-store="${esc(s.id)}" ${tallyOf(s.id).length ? '' : 'disabled'}>${ico('assign')}集計を便に反映</button>` : `<button class="btn main" data-act="trip-new" data-store="${esc(s.id)}">${ico('plus')}便を追加</button>`}</div>`;
 }
 
 function settingsPage() {
   const gas = conn.mode === 'gas';
   return `${failed.length ? `<div class="notice"><p><b>保存できなかった操作が${failed.length}件あります。</b>必要なら入れ直してください。</p><ul class="stack" style="gap:8px;margin-top:8px">${failed.map(f => `<li>${esc(f.what)}<br><span class="sub">${esc(f.why)}</span></li>`).join('')}</ul><div class="btns"><button class="btn small" data-act="failed-clear">一覧を消す</button></div></div>` : ''}
-  <h2 class="h2">保存の状態</h2><div class="panel"><p>${esc(statusText().long)}</p>${gas ? `<p class="sub">最後に確認した時刻：${saved.at ? new Date(saved.at).toLocaleString('ja-JP') : 'まだありません'}</p><div class="btns"><button class="btn small" data-act="sync-now">今すぐ確認</button></div>` : ''}</div>
+  <h2 class="h2">画面の色</h2><div class="pickseg">${seg('theme', ui.theme, [['dark', 'ダーク'], ['light', 'ライト']])}</div>
+  <section><h2>保存の状態</h2><div class="panel"><p>${esc(statusText().long)}</p>${gas ? `<p class="sub">最後に確認した時刻：${saved.at ? new Date(saved.at).toLocaleString('ja-JP') : 'まだありません'}</p><div class="btns"><button class="btn small" data-act="sync-now">今すぐ確認</button></div>` : ''}</div></section>
   ${gas ? `<section><h2>ほかの端末でも使う</h2><div class="panel"><p>接続リンクを相手の端末で開くと、同じデータにつながります。リンクには合言葉が入っているので、使う人だけに送ってください。</p><div class="btns"><button class="btn small main" data-act="share">${ico('share')}接続リンクを送る</button></div></div></section>
   <section><h2>接続</h2><div class="panel"><p class="sub">この端末の接続情報を消します。スプレッドシートのデータは残ります。</p><div class="btns"><button class="btn small" data-act="disconnect">接続を解除</button></div></div></section>`
     : `<section><h2>スプレッドシートにつなぐ</h2><div class="panel"><p>今はお試し中で、データはこの端末の中だけにあります。つなぐと、お試しのデータは消えてスプレッドシートの内容に切り替わります。</p><div class="btns"><button class="btn small main" data-act="disconnect">お試しを終えてつなぐ</button></div></div></section>`}`;
@@ -342,28 +345,31 @@ function render() {
   if (dead) return;
   if (!conn) return paint(startPage());
   const { tab, id } = route();
-  const TABS = [['trips', '便', 'truck'], ['requests', '依頼', 'memo'], ['stores', '店舗', 'store'], ['settings', '設定', 'gear']];
+  const TABS = [['stores', '店舗', 'store'], ['requests', '依頼', 'memo'], ['settings', '設定', 'gear']];
   const bar = (a, t) => `<div class="end"></div><div class="bar"><button class="btn main" data-act="${a}">${ico('plus')}${t}</button></div>`;
-  let title = { trips: '回収便', requests: '備品の依頼', stores: '店舗', settings: '設定' }[tab];
+  let title = { trips: '便の詳細', requests: '備品の依頼', stores: '店舗', settings: '設定' }[tab];
   let body, side = '', back = '', fab = '';
-  if (tab === 'trips' || tab === 'stores') {
-    const isTrip = tab === 'trips';
-    const rec = id && Core.find(isTrip ? view.trips : view.stores, id);
-    const list = (isTrip ? tripList : storeList)(id);
+  const missing = to => `<div class="empty"><p>${busy && !saved.at ? '読み込んでいます。' : '見つかりません。削除された可能性があります。'}</p><a class="btn" href="${to}">店舗の一覧へ</a></div>`;
+  const backTo = (href, text) => `<a class="back" href="${href}">${ico('back')}<span>${esc(text)}</span></a>`;
+  if (tab === 'trips') {
+    const t = Core.find(view.trips, id), store = t && Core.find(view.stores, t.storeId);
+    const sid = store ? store.id : 'none';
+    back = t ? backTo('#/stores/' + sid, store ? store.name : '便の一覧') : backTo('#/stores', '店舗');
+    side = t ? `<div class="tools">${whenSeg()}</div>${tripRows(sid, id)}` : storeList();
+    body = t ? tripPage(t) : missing('#/stores');
+  } else if (tab === 'stores') {
     if (id) {
-      side = list; back = `<a class="back" href="#/${tab}">${ico('back')}一覧</a>`;
-      title = isTrip ? '便の詳細' : '店舗の詳細';
-      body = rec ? (isTrip ? tripPage(rec) : storePage(rec)) : `<div class="empty">${busy && !saved.at ? '読み込んでいます。' : '見つかりません。削除された可能性があります。'}<br><a class="btn" href="#/${tab}">一覧へ</a></div>`;
-    } else {
-      body = list;
-      fab = isTrip ? bar('trip-new', '便を追加') : bar('store-new', '店舗を追加');
-    }
+      const s = id === 'none' ? { id: '' } : Core.find(view.stores, id);
+      side = storeList(id); back = backTo('#/stores', '店舗'); title = ui.when === 'tally' && s && s.id ? '商品の集計' : '便の一覧';
+      body = s ? storePage(s) : missing('#/stores');
+    } else { body = storeList(); fab = bar('store-new', '店舗を追加'); }
   } else if (tab === 'requests') { body = requestList(); fab = bar('req-new', '依頼を追加'); } else body = settingsPage() + '<div class="pad"></div>';
   const open = view.requests.filter(r => !r.shipmentId).length;
   paint(`<header class="top">${back}<h1>${esc(title)}</h1>${statusBtn()}</header>
-  <nav class="tabs" aria-label="メニュー">${TABS.map(([k, t, i]) => `<a href="#/${k}" ${k === tab ? 'aria-current="page"' : ''}>${ico(i)}${t}${k === 'requests' && open ? `<b class="n" aria-label="未振分${open}件">${open}</b>` : ''}</a>`).join('')}</nav>
+  <nav class="tabs" aria-label="メニュー">${TABS.map(([k, t, i]) => `<a href="#/${k}" ${k === (tab === 'trips' ? 'stores' : tab) ? 'aria-current="page"' : ''}>${ico(i)}${t}${k === 'requests' && open ? `<b class="n" aria-label="未振分${open}件">${open}</b>` : ''}</a>`).join('')}</nav>
   <div class="wrap ${side ? 'split' : ''}">${side ? `<aside class="side">${side}</aside>` : ''}<main data-page="${esc(tab + id)}">${body}${fab}</main></div>`);
-  document.body.classList.toggle('detail', !!id);
+  document.body.classList.toggle('detail', tab === 'trips');
+  document.body.classList.toggle('instore', tab === 'stores' && !!id);
 }
 
 /* 変わったところだけ書き換える（入力中の文字・スクロール・押しかけのボタンを守る） */
@@ -484,17 +490,22 @@ function storeForm(old) {
   });
   wireStore(f);
 }
-function tripForm(old) {
-  const r = old || { date: plusDays(1), time: '' };
+function tripForm(old, storeId) {
+  if (!old && !view.stores.length) return storeForm();
+  const r = old || { storeId: storeId || (view.stores.length === 1 ? view.stores[0].id : ''), date: plusDays(1), time: '' };
+  const fixed = Core.find(view.stores, r.storeId); // 店舗の中から作るときは選び直さない
   const freq = new Map(); view.trips.forEach(t => freq.set(t.time, (freq.get(t.time) || 0) + 1));
   const times = [...new Set([...[...freq].sort((a, b) => b[1] - a[1]).map(x => x[0]), '09:00', '13:00', '15:00'])].slice(0, 5).sort();
-  openForm(old ? '便の日時を変更' : '便を追加',
+  openForm(old ? '便の日時を変更' : fixed ? fixed.name + ' に便を追加' : '便を追加',
+    (fixed ? '' : field('店舗', `<select class="in" name="store"><option value="">選んでください</option>${[...view.stores].sort(byNo).map(s => `<option value="${esc(s.id)}">${full(s)}</option>`).join('')}</select>`)) +
     `<div>${field('日付', `<input class="in" type="date" name="date" value="${esc(r.date)}">`)}<div class="chips">${[['今日', 0], ['明日', 1], ['あさって', 2]].map(([t, n]) => `<button type="button" data-act="fill" data-n="date" data-v="${plusDays(n)}">${t}</button>`).join('')}</div></div>
     <div>${field('時間', `<input class="in" type="time" name="time" value="${esc(r.time)}">`)}<div class="chips">${times.map(t => `<button type="button" data-act="fill" data-n="time" data-v="${esc(t)}">${esc(timeLabel(t))}</button>`).join('')}</div></div>`, '保存', f => {
+      const sid = fixed ? fixed.id : val(f, 'store');
+      if (!sid) throw new Error('店舗を選んでください');
       if (!val(f, 'time')) throw new Error('時間を入れてください');
-      const set = { date: val(f, 'date'), time: val(f, 'time').slice(0, 5) };
+      const set = { storeId: sid, date: val(f, 'date'), time: val(f, 'time').slice(0, 5) };
       const id = saveForm('trip.save', old, set, '便を保存しました');
-      return old ? undefined : () => { ui.store = ''; if (set.date >= ymd(new Date())) ui.when = 'next'; location.hash = '#/trips/' + id; };
+      return old ? undefined : () => { ui.when = set.date >= ymd(new Date()) ? 'next' : 'past'; location.hash = '#/trips/' + id; };
     });
 }
 function shipForm(old, tripId) {
@@ -515,7 +526,7 @@ function reqForm(old) {
   wireStore(f);
 }
 function tripPicks(list, sel) {
-  return `<fieldset><legend>便</legend>${list.map(t => { const L = Core.load(view, t.id); return `<label class="pick"><input type="radio" name="trip" value="${esc(t.id)}" ${t.id === sel ? 'checked' : ''}><span><span class="sub n">${dayLabel(t.date)}</span>${dep(t, L)}</span></span></label>`; }).join('')}</fieldset>`;
+  return `<fieldset><legend>便</legend>${list.map(t => { const L = Core.load(view, t.id); return `<label class="pick"><input type="radio" name="trip" value="${esc(t.id)}" ${t.id === sel ? 'checked' : ''}><span><span class="sub n">${esc(storeOf(t.storeId).name)}　${dayLabel(t.date)}</span>${dep(t, L)}</span></span></label>`; }).join('')}</fieldset>`;
 }
 const upcoming = () => view.trips.filter(t => t.date >= ymd(new Date())).sort(byTime);
 function assignForm(r) {
@@ -530,8 +541,8 @@ function assignForm(r) {
   });
 }
 function tallyForm(storeId, tripId) {
-  const list = tripId ? view.trips.filter(t => t.id === tripId) : upcoming();
-  if (!list.length) return toast('今日以降の便がありません', '便を追加', () => tripForm());
+  const list = tripId ? view.trips.filter(t => t.id === tripId) : upcoming().filter(t => t.storeId === storeId);
+  if (!list.length) return toast('この店舗には今日以降の便がありません', '便を追加', () => tripForm(null, storeId));
   openForm('集計を便に反映', `<p>${full(storeOf(storeId))} の集計を便に足し、店舗側は0に戻します。</p><fieldset><legend>分類</legend>${CLASSES.map(c => `<label class="pick"><input type="radio" name="cls" value="${c}" ${c === ui.cls ? 'checked' : ''}><span>${c}</span></label>`).join('')}</fieldset>${tripPicks(list, list.length === 1 ? list[0].id : '')}`, '反映', f => {
     const id = val(f, 'trip');
     if (!id) throw new Error('便を選んでください');
@@ -556,7 +567,7 @@ function commitNumber(inp) {
 }
 
 const ACTS = {
-  seg: d => { ui[d.k] = d.v; write('ui', ui); render(); },
+  seg: d => { ui[d.k] = d.v; write('ui', ui); if (d.k === 'theme') setTheme(d.v); render(); },
   step: (d, b) => { const i = $('input', b.parentNode); i.value = Math.min(9999, Math.max(0, (Number(half(i.value)) || 0) + Number(d.d))); commitNumber(i); },
   close: () => dlg.close(),
   fill: (d, b) => { b.form.elements[d.n].value = d.v; },
@@ -567,15 +578,15 @@ const ACTS = {
   'store-new': () => storeForm(),
   'store-edit': () => storeForm(Core.find(view.stores, route().id)),
   'store-del': () => {
-    const s = Core.find(view.stores, route().id);
-    ask('店舗を削除しますか？', `${s.number} ${s.name}` + (tallyOf(s.id).length ? ' と、まだ便に反映していない集計が消えます。便と明細は残ります。' : ' を削除します。便と明細は残ります。'), '削除', () => { act({ type: 'store.delete', id: s.id }, '店舗を削除しました'); if (ui.store === s.id) ui.store = ''; location.hash = '#/stores'; });
+    const s = Core.find(view.stores, route().id), n = tripsOf(s.id).length;
+    ask('店舗を削除しますか？', `${s.number} ${s.name}` + (tallyOf(s.id).length ? ' と、まだ便に反映していない集計が消えます。' : ' を削除します。') + (n ? `便${n}件は消えず、「店舗が決まっていない便」に移ります。` : ''), '削除', () => { act({ type: 'store.delete', id: s.id }, '店舗を削除しました'); location.hash = '#/stores'; });
   },
-  'trip-new': () => tripForm(),
-  'trip-menu': () => openForm('この便の操作', `<div class="menu"><button type="button" data-act="trip-edit">${ico('cal')}日時を変更</button><button type="button" data-act="print">${ico('print')}印刷</button>${conn.mode === 'gas' ? `<button type="button" data-act="pdf">${ico('pdf')}DriveにPDF保存</button>` : ''}<button type="button" data-act="trip-del">${ico('trash')}便を削除</button></div>`, '', () => false),
+  'trip-new': d => tripForm(null, d.store),
+  'trip-menu': () => openForm('この便の操作', `<div class="menu"><button type="button" data-act="trip-edit">${ico('cal')}${Core.find(view.stores, Core.find(view.trips, route().id).storeId) ? '日時を変更' : '店舗と日時を決める'}</button><button type="button" data-act="print">${ico('print')}印刷</button>${conn.mode === 'gas' ? `<button type="button" data-act="pdf">${ico('pdf')}DriveにPDF保存</button>` : ''}<button type="button" data-act="trip-del">${ico('trash')}便を削除</button></div>`, '', () => false),
   'trip-edit': () => tripForm(Core.find(view.trips, route().id)),
   'trip-del': () => {
     const t = Core.find(view.trips, route().id), L = Core.load(view, t.id);
-    ask('便を削除しますか？', `${dayLabel(t.date)} ${timeLabel(t.time)}` + (L.shipments.length || L.summaries.length ? ` の明細${L.shipments.length}件と商品集計も消えます。振り分けた依頼は未振分に戻ります。` : ' を削除します。'), '削除', () => { act({ type: 'trip.delete', id: t.id }, '便を削除しました'); location.hash = '#/trips'; });
+    ask('便を削除しますか？', `${dayLabel(t.date)} ${timeLabel(t.time)}` + (L.shipments.length || L.summaries.length ? ` の明細${L.shipments.length}件と商品集計も消えます。振り分けた依頼は未振分に戻ります。` : ' を削除します。'), '削除', () => { const to = Core.find(view.stores, t.storeId) ? t.storeId : 'none'; act({ type: 'trip.delete', id: t.id }, '便を削除しました'); location.hash = to === 'none' && !tripsOf('none').length ? '#/stores' : '#/stores/' + to; });
   },
   'ship-new': () => shipForm(null, route().id),
   'ship-edit': d => shipForm(Core.find(view.shipments, d.id)),
@@ -613,10 +624,10 @@ const ACTS = {
 function connect(c) {
   conn = c; busy = false; status = 'ok'; problem = ''; tries = 0;
   q = { client: newId().replace(/-/g, '').slice(0, 24), next: 1, sent: 0, ops: [] };
-  saved = { state: Core.emptyState(), digest: '', at: 0 }; failed = []; ui.store = '';
+  saved = { state: Core.emptyState(), digest: '', at: 0 }; failed = [];
   write('conn', conn); write('base', saved); write('failed', failed); saveQueue(); rebuild();
   if (c && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  location.hash = '#/trips'; render(); sync();
+  location.hash = '#/stores'; render(); sync();
 }
 function parseSetup(s) {
   const m = /#setup=(.+)$/.exec(s);
@@ -645,7 +656,6 @@ document.addEventListener('change', e => {
   const t = e.target, d = t.dataset;
   if (t.closest('.step')) commitNumber(t);
   else if (d.chk) act({ type: d.chk + '.ready', id: d.id, itemId: d.item, ready: t.checked });
-  else if (d.ui === 'store') { ui.store = t.value; write('ui', ui); render(); }
 });
 document.addEventListener('input', e => { if (e.target.dataset.ui === 'find' && !e.isComposing) { ui.find = e.target.value; render(); } });
 document.addEventListener('compositionend', e => { if (e.target.dataset && e.target.dataset.ui === 'find') { ui.find = e.target.value; render(); } });
@@ -668,7 +678,7 @@ function onRoute() {
 function openSetup() {
   let s = null, bad = '';
   try { s = parseSetup(location.hash); } catch (e) { bad = e.message; }
-  history.replaceState(null, '', location.pathname + '#/trips'); // 合言葉を履歴に残さない
+  history.replaceState(null, '', location.pathname + '#/stores'); // 合言葉を履歴に残さない
   onRoute();
   if (!s) return toast(bad);
   if (conn && conn.url === s.url && conn.pass === s.pass) return toast('すでにつながっています');
