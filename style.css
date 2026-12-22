@@ -74,7 +74,7 @@ main > * { flex: none; min-width: 0; }
 .dep { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
 .dep .time { min-width: 88px; font-size: 42px; color: var(--amber); }
 .dep .name { font-size: 17px; font-weight: 700; line-height: 1.35; }
-.dep .dest { font-size: 15px; line-height: 1.4; color: var(--sub); }
+.dep .left { grid-column: 3; }
 .left { display: inline-flex; align-items: baseline; gap: 4px; font-size: 13px; white-space: nowrap; } .left .b { font-size: 42px; }
 .left.over { color: var(--red); font-weight: 700; }
 .meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 8px; font-size: 13px; color: var(--sub); } .meta .qty .b { font-size: 20px; }

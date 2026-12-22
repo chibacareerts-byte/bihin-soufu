@@ -216,15 +216,10 @@ function left(L) {
   const r = TRUCK_LIMIT - L.carts;
   return r < 0 ? `<span class="left over">超過<span class="b">${-r}</span></span>` : r === 0 ? '<span class="left" style="font-size:17px;font-weight:700">満車</span>' : `<span class="left">あと<span class="b">${r}</span></span>`;
 }
-/** 便の行き先（明細の店舗）。便は複数の店舗を回るので、代表の店舗名は出さない。 */
-function dests(L) {
-  const names = [...new Map(L.shipments.map(s => [s.number + s.name, s.name])).values()];
-  return names.length ? esc(names.slice(0, 2).join('、')) + (names.length > 2 ? ` ほか${names.length - 2}店` : '') : '行き先なし';
-}
 const goesTo = (t, store) => view.shipments.some(s => s.tripId === t.id && s.number === store.number);
 const tallyOf = id => view.tallies.filter(x => x.storeId === id && (x.carts || x.oricons));
-/** 案内板の1行：時刻・行き先・あと何台 */
-const dep = (t, L) => `<span class="dep"><span class="b time">${clock(t.time)}</span><span class="dest">${dests(L)}</span>${left(L)}`;
+/** 案内板の1行：時刻・あと何台 */
+const dep = (t, L) => `<span class="dep"><span class="b time">${clock(t.time)}</span>${left(L)}`;
 const qty = (label, n) => `<span class="qty">${label} <span class="b">${n}</span></span>`;
 function stepper(label, value, data) {
   return `<div class="step"><button type="button" data-act="step" data-d="-1" aria-label="${esc(label)}を1減らす">${ico('minus')}</button><input inputmode="numeric" maxlength="4" autocomplete="off" aria-label="${esc(label)}" class="${value ? '' : 'zero'}" value="${value}" ${data}><button type="button" data-act="step" data-d="1" aria-label="${esc(label)}を1増やす">${ico('plus')}</button></div>`;
