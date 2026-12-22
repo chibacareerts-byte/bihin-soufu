@@ -78,14 +78,16 @@ main > * { flex: none; min-width: 0; }
 .row { display: block; padding: 13px var(--side-r) 13px var(--side); color: inherit; text-decoration: none; }
 .row[aria-current] { background: var(--raise); }
 .dep { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
-.dep .time { min-width: 88px; font-size: 42px; color: var(--time); }
+.dep .time { min-width: 2.3em; text-align: right; font-size: 42px; color: var(--time); }
 .dep .name { font-size: 17px; font-weight: 700; line-height: 1.35; }
-.dep .left, .dep > .i { grid-column: 3; } .dep > .i { color: var(--sub); } .dep .num { min-width: 0; }
+.dep .left, .dep > .i { grid-column: 3; } .dep > .i { color: var(--sub); } .dep .num { min-width: 0; text-align: left; }
 .rows.first { margin-top: -16px; border-top: 0; } .rows.first > li:first-child { border-top: 0; }
 .pickseg .seg { margin: 0; padding: 0; }
-.left { display: inline-flex; align-items: baseline; gap: 4px; font-size: 13px; white-space: nowrap; } .left .b { font-size: 42px; }
+.left { display: inline-flex; align-items: baseline; gap: 6px; font-size: 13px; white-space: nowrap; } .left .b { min-width: 2.4ch; text-align: right; } .left .b { font-size: 42px; }
 .left.over { color: var(--red); font-weight: 700; }
 .meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 8px; font-size: 13px; color: var(--sub); } .meta .b { font-size: 18px; color: var(--ink); } .meta .qty .b { font-size: 20px; }
+.w2, .w3, .w5 { display: inline-block; min-width: 2.4ch; text-align: right; } .w3 { min-width: 3.6ch; } .w5 { min-width: 4.8ch; }
+.meta.cols { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; column-gap: 8px; } @media (min-width: 420px) { .meta.cols { justify-content: start; column-gap: 32px; } }
 .line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
 .line .name { flex: 1 1 8em; min-width: 0; font-size: 17px; font-weight: 700; line-height: 1.4; }
 .no { font-size: 22px; color: var(--sub); }
@@ -98,6 +100,10 @@ section > h2, .h2 { display: flex; align-items: center; gap: 8px; font-size: 17p
 .panel { border: 1px solid var(--line); border-radius: 4px; padding: 14px; } .panel:has(.grid) { border: 0; padding-inline: 0; }
 
 .add { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; } .add + .add { border-top: 1px solid var(--line); } .add > span { min-width: 0; } .add .btn { flex: none; }
+/* 店舗の見出し */
+.shop { display: flex; align-items: center; gap: 12px; } .shop > .b { font-size: 34px; color: var(--time); } .shop h2 { flex: 1; min-width: 0; font-size: 22px; line-height: 1.3; } .shop .text { flex: none; margin-right: -8px; }
+.rental { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 8px 0 10px; border-block: 1px solid var(--line); }
+.rental > div { padding: 8px 0 9px; } .rental > div + div { border-left: 1px solid var(--line); padding-left: 16px; } .rental dt { font-size: 13px; color: var(--sub); } .rental dd { display: flex; align-items: baseline; gap: 4px; font-size: 14px; } .rental .b { font-size: 28px; }
 /* 便の詳細 */
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 14px; }
 .head .time { font-size: 56px; color: var(--time); } .head .who { flex: 1 1 110px; min-width: 0; } .head h2 { font-size: 20px; line-height: 1.35; } .head h2.n { font-size: 16px; }
@@ -149,7 +155,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .item { display: grid; grid-template-columns: minmax(0, 1fr) 68px 44px; gap: 6px; margin-top: 8px; } .item button { display: grid; place-items: center; border: 0; background: none; color: var(--sub); padding: 0; } .item .i { width: 22px; height: 22px; }
 .pick { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 48px; padding: 9px 12px; border: 1px solid var(--edge); border-radius: 4px; margin-top: 8px; cursor: pointer; }
 .pick:has(input:checked) { border-color: var(--mark); box-shadow: inset 0 0 0 1px var(--mark); } .pick input { width: 20px; height: 20px; margin: 0; accent-color: var(--mark); }
-.pick .dep .time { font-size: 32px; min-width: 66px; } .pick .left .b { font-size: 30px; } .pick .dep .name { font-size: 15px; } .pick .dep { column-gap: 8px; }
+.pick .dep .time { font-size: 32px; } .pick .left .b { font-size: 30px; } .pick .dep .name { font-size: 15px; } .pick .dep { column-gap: 8px; }
 
 #toast { position: fixed; z-index: 20; inset: auto 12px calc(var(--nav) + 86px); display: grid; justify-items: center; pointer-events: none; }
 #toast div { pointer-events: auto; display: flex; align-items: center; gap: 12px; max-width: 520px; padding: 6px 8px 6px 16px; min-height: 48px; border-radius: 4px; background: var(--ink); color: var(--bg); box-shadow: 0 4px 18px rgb(0 0 0 / .5); font-size: 15px; }
@@ -162,11 +168,11 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 @media (max-width: 859px) { .step { grid-template-columns: 37px 36px 37px; } }
 /* 小さいスマホ */
 @media (max-width: 374px) {
-  .dep .time, .left .b { font-size: 36px; } .dep .time { min-width: 76px; } .dep { column-gap: 10px; }
+  .dep .time, .left .b { font-size: 36px; } .dep { column-gap: 10px; }
   .head { column-gap: 10px; } .head .time { font-size: 48px; }
   .step { grid-template-columns: 34px 32px 34px; } .grid { gap: 6px; font-size: 12px; }
   .bar .btn { font-size: 16px; padding-inline: 8px; } .meta { column-gap: 12px; }
-  .pick .dep .time { font-size: 28px; min-width: 58px; } .pick .left .b { font-size: 26px; }
+  .pick .dep .time { font-size: 28px; } .pick .left .b { font-size: 26px; }
 }
 /* スマホ横向き：見出しを固定せず、中身の高さを確保する */
 @media (max-height: 480px) and (max-width: 959px) {
@@ -201,5 +207,5 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
   #print { display: block; }
   #print h1 { font-size: 16pt; } #print h2 { font-size: 12pt; margin: 14pt 0 5pt; }
   #print table { border-collapse: collapse; width: 100%; } #print th, #print td { border: 1px solid #000; padding: 4pt 6pt; text-align: left; } #print tr { break-inside: avoid; }
-  #print .num { text-align: right; } #print .total { font-weight: 700; } #print .over { border: 2px solid #000; padding: 0 6pt; }
+  #print .num { text-align: right; } #print .ng { font-weight: 700; border: 2px solid #000; padding: 0 4pt; white-space: nowrap; } #print .todo { font-weight: 700; border: 2px solid #000; padding: 4pt 8pt; margin: 8pt 0; } #print .total { font-weight: 700; } #print .over { border: 2px solid #000; padding: 0 6pt; }
 }
