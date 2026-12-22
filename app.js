@@ -114,6 +114,7 @@ async function sync() {
   if (res && res.ok) {
     tries = 0; status = 'ok'; problem = '';
     if (res.state) saved = { state: res.state, digest: res.digest };
+    saved.cats = res.cats || [];
     saved.at = Date.now();
     const done = new Map((res.results || []).map(r => [r.seq, r]));
     const bad = ops.filter(o => done.has(o.seq) && !done.get(o.seq).ok);
@@ -173,6 +174,8 @@ function dayLabel(s) {
   const year = d.getFullYear() === new Date().getFullYear() ? '' : d.getFullYear() + '年';
   return near + year + (d.getMonth() + 1) + '月' + d.getDate() + '日（' + '日月火水木金土'[d.getDay()] + '）';
 }
+/** 画面に出すカテゴリー。「返品」はサーバーが対応済みのときだけ出す（未対応だと保存を断られるため） */
+const cats = () => CATEGORIES.filter(c => c !== '返品' || conn.mode === 'local' || (saved.cats || []).includes(c));
 const storeOf = id => Core.find(view.stores, id) || { id: '', number: '', name: '店舗なし' };
 const full = s => esc((s.number + ' ' + s.name).trim());
 const byTime = (a, b) => (a.date + a.time < b.date + b.time ? -1 : a.date + a.time > b.date + b.time ? 1 : 0);
@@ -227,7 +230,7 @@ function stepper(label, value, data) {
   return `<div class="step"><button type="button" data-act="step" data-d="-1" aria-label="${esc(label)}を1減らす">${ico('minus')}</button><input inputmode="numeric" maxlength="4" autocomplete="off" aria-label="${esc(label)}" class="${value ? '' : 'zero'}" value="${value}" ${data}><button type="button" data-act="step" data-d="1" aria-label="${esc(label)}を1増やす">${ico('plus')}</button></div>`;
 }
 function catGrid(kind, get) {
-  return `<div class="grid"><span></span><span class="h">カゴ車</span><span class="h">オリコン</span>${CATEGORIES.map(c => {
+  return `<div class="grid"><span></span><span class="h">カゴ車</span><span class="h">オリコン</span>${cats().map(c => {
     const v = get(c);
     return `<span>${c}</span>` + stepper(c + 'のカゴ車', v.carts, `data-num="${kind}" data-cat="${c}" data-f="carts"`) + stepper(c + 'のオリコン', v.oricons, `data-num="${kind}" data-cat="${c}" data-f="oricons"`);
   }).join('')}</div>`;
@@ -263,7 +266,7 @@ function tripPage(t) {
   const L = Core.load(view, t.id), rest = TRUCK_LIMIT - L.carts;
   const counted = t.date >= ymd(new Date()) ? view.stores.filter(s => s.id === t.storeId && tallyOf(s.id).length) : [];
   const waiting = view.requests.filter(r => !r.shipmentId).length;
-  const ships = `${L.shipments.length ? `<ul class="rows" style="border-top:0">${L.shipments.map(s => `<li class="row"><div class="line"><span class="b no">${esc(s.number)}</span><span class="name">${esc(s.name)}</span><button class="text" data-act="ship-edit" data-id="${esc(s.id)}">${ico('edit')}編集</button></div><div class="line"><span class="qs">${qty('カゴ車', s.carts, 'w2')}${qty('オリコン', s.oricons, 'w3')}</span></div>${checks('ship', s, s.items)}${s.items.length > 2 && !Core.allReady(s.items) ? `<button class="text" style="padding-left:0" data-act="ship-all" data-id="${esc(s.id)}">${ico('check')}すべて準備済みにする</button>` : ''}</li>`).join('')}</ul>` : `<div class="empty">${ico('crate')}<p>まだ明細がありません。</p></div>`}
+  const ships = `${L.shipments.length ? `<ul class="rows" style="border-top:0">${L.shipments.map(s => `<li class="row"><div class="line"><span class="b no">${esc(s.number)}</span><span class="name">${esc(s.name)}</span><button class="text" data-act="ship-edit" data-id="${esc(s.id)}">${ico('edit')}編集</button></div><div class="line"><span class="qs">${qty('カゴ車', s.carts, 'w2')}${qty('オリコン', s.oricons, 'w3')}</span><button class="text mv" data-act="ship-move" data-id="${esc(s.id)}">${ico('assign')}便を移す</button></div>${checks('ship', s, s.items)}${s.items.length > 2 && !Core.allReady(s.items) ? `<button class="text" style="padding-left:0" data-act="ship-all" data-id="${esc(s.id)}">${ico('check')}すべて準備済みにする</button>` : ''}</li>`).join('')}</ul>` : `<div class="empty">${ico('crate')}<p>まだ明細がありません。</p></div>`}
   ${waiting ? `<div class="btns"><a class="btn small" href="#/requests">${ico('memo')}未振分の依頼 ${waiting}件を見る</a></div>` : ''}`;
   const sums = `${counted.length ? `<div class="panel" style="margin-top:16px"><p class="sub">店舗で数えた商品を、この便に足せます。</p><ul>${counted.map(s => `<li class="add"><span><b>${full(s)}</b><br>${qty('カゴ車', tallyOf(s.id).reduce((a, x) => a + x.carts, 0))}　${qty('オリコン', tallyOf(s.id).reduce((a, x) => a + x.oricons, 0))}</span><button class="btn small" data-act="tally-apply" data-store="${esc(s.id)}" data-trip="${esc(t.id)}">${ico('assign')}足す</button></li>`).join('')}</ul></div>` : ''}
   <div class="panel" style="margin-top:16px">${seg('cls', ui.cls, CLASSES.map(c => {
@@ -289,7 +292,7 @@ function requestList() {
     const s = r.shipmentId && Core.find(view.shipments, r.shipmentId);
     const t = s && Core.find(view.trips, s.tripId);
     return `<li class="row"><div class="line"><span class="b no">${esc(r.number)}</span><span class="name">${esc(r.name)}</span><span class="sub n">${dayLabel(r.date)}</span></div>${checks('req', r, s ? s.items : r.items)}
-    <div class="foot">${t ? `<a class="text go" href="#/trips/${esc(t.id)}">${ico('truck')}${dayLabel(t.date)} ${esc(timeLabel(t.time))}</a>` : ''}<button class="text" data-act="req-edit" data-id="${esc(r.id)}">${ico('edit')}編集</button>${s ? '' : `<button class="btn small main" data-act="req-assign" data-id="${esc(r.id)}">${ico('truck')}便を選ぶ</button>`}</div></li>`;
+    <div class="foot">${t ? `<a class="text go" href="#/trips/${esc(t.id)}">${ico('truck')}${dayLabel(t.date)} ${esc(timeLabel(t.time))}</a>` : ''}<button class="text" data-act="req-edit" data-id="${esc(r.id)}">${ico('edit')}編集</button>${s ? `<button class="text" data-act="ship-move" data-id="${esc(s.id)}">${ico('assign')}便を移す</button>` : `<button class="btn small main" data-act="req-assign" data-id="${esc(r.id)}">${ico('truck')}便を選ぶ</button>`}</div></li>`;
   }).join('')}</ul>${list.length > 200 ? '<p class="empty">200件まで表示しています。検索でしぼってください。</p>' : ''}` : `<div class="empty">${ico(word ? 'search' : 'memo')}<p>${word ? '見つかりません。' : ui.req === 'open' ? '未振分の依頼はありません。' : '振り分けた依頼はありません。'}</p></div>`}`;
 }
 
@@ -542,6 +545,14 @@ function assignForm(r) {
     toast(over > 0 ? `振り分けました。カゴ車が${over}台オーバーしています` : '振り分けました', '便を見る', () => { location.hash = '#/trips/' + tripId; });
   });
 }
+/** 明細を別の便へ移す。行き先を押すだけで移り、台数・品目・準備のチェックはそのまま。 */
+function moveForm(ship) {
+  const from = Core.find(view.trips, ship.tripId) || {};
+  const list = upcoming().filter(t => t.id !== ship.tripId);
+  if (!list.length) return toast('ほかに今日以降の便がありません', '便を追加', () => tripForm(null, from.storeId));
+  list.sort((a, b) => (b.storeId === from.storeId) - (a.storeId === from.storeId) || byTime(a, b)); // 同じ店舗の便を先に
+  openForm('どの便に移しますか？', `<p>${full(ship)}<br><span class="sub">カゴ車 ${ship.carts}台　オリコン ${ship.oricons}個</span></p><div>${list.map(t => `<button type="button" class="pick to" data-act="ship-to" data-id="${esc(ship.id)}" data-trip="${esc(t.id)}"><span class="sub n">${esc(storeOf(t.storeId).name)}　${dayLabel(t.date)}</span>${dep(t, Core.load(view, t.id))}</span></button>`).join('')}</div>`, '', () => false);
+}
 function tallyForm(storeId, tripId) {
   const list = tripId ? view.trips.filter(t => t.id === tripId) : upcoming().filter(t => t.storeId === storeId);
   if (!list.length) return toast('この店舗には今日以降の便がありません', '便を追加', () => tripForm(null, storeId));
@@ -594,6 +605,14 @@ const ACTS = {
   'ship-edit': d => shipForm(Core.find(view.shipments, d.id)),
   'ship-all': d => act({ type: 'ship.ready', id: d.id, ready: true }),
   'ship-del': d => { dlg.close(); const s = Core.find(view.shipments, d.id); act({ type: 'ship.delete', id: d.id }, s.requestId ? '依頼を未振分に戻しました' : '明細を削除しました'); },
+  'ship-move': d => moveForm(Core.find(view.shipments, d.id)),
+  'ship-to': d => {
+    dlg.close();
+    const t = Core.find(view.trips, d.trip), s = Core.find(view.shipments, d.id);
+    if (!t || !s) return toast('便または明細が見つかりません。ほかの端末で削除された可能性があります');
+    const over = Core.load(view, t.id).carts + s.carts - TRUCK_LIMIT;
+    act({ type: 'ship.save', id: s.id, set: { tripId: t.id } }, `${dayLabel(t.date)} ${clock(t.time)} の便に移しました` + (over > 0 ? `。カゴ車が${over}台超過です` : ''));
+  },
   'req-new': () => reqForm(),
   'req-edit': d => reqForm(Core.find(view.requests, d.id)),
   'req-assign': d => assignForm(Core.find(view.requests, d.id)),

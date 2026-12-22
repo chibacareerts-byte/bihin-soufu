@@ -11,7 +11,7 @@ var Core = (function () {
   var KEYS = ['stores', 'trips', 'shipments', 'summaries', 'requests', 'tallies'];
   var CONTENTS = ['店間移動商品', '返品商品', '什器', '備品'];
   var CLASSES = ['新店店間移動', '返品', '既存店店間移動'];
-  var CATEGORIES = ['ヘルス', 'ビューティー', 'ホームニーズ', 'フーズ', 'タバコ', 'その他'];
+  var CATEGORIES = ['ヘルス', 'ビューティー', 'ホームニーズ', 'フーズ', 'タバコ', '返品', 'その他'];
 
   function emptyState() {
     var s = {};
