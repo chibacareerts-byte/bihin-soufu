@@ -782,14 +782,19 @@ function keepFresh(sw) {
     location.reload();
   };
   ['pointerdown', 'keydown', 'scroll'].forEach(n => addEventListener(n, () => { touched = Date.now(); }, { passive: true, capture: true }));
-  sw.addEventListener('controllerchange', () => {
-    if (had && !timer) { timer = setInterval(swap, 1000); swap(); }
-    had = true;
-  });
-  sw.register('sw.js', { updateViaCache: 'none' }).then(reg => {
-    const look = () => { if (navigator.onLine) reg.update().catch(() => {}); };
+  const found = () => { if (!timer) { timer = setInterval(swap, 1000); swap(); } };
+  const watch = look => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
     addEventListener('focus', look);
     setInterval(look, 10 * 60000);
-  }).catch(() => {});
+  };
+  sw.addEventListener('controllerchange', () => { if (had) found(); had = true; });
+  sw.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    watch(() => { if (navigator.onLine) reg.update().catch(() => {}); });
+  }, () => {
+    // 登録できないブラウザでは、版の書かれたファイルを読み比べる
+    let first = '';
+    const look = () => fetch('sw.js', { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { if (first && t && t !== first) found(); first = first || t; }).catch(() => {});
+    look(); watch(look);
+  });
 }
