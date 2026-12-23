@@ -496,13 +496,10 @@ function wireStore(f) {
 }
 
 /* 品目 */
-const itemRow = it => `<div class="item" data-item="${esc(it.id)}"><input class="in" name="iname" autocomplete="off" list="contents" aria-label="品目の内容" placeholder="内容" value="${esc(it.name)}"><input class="in n" name="iqty" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="数量" placeholder="数量" value="${esc(it.qty)}"><button type="button" data-act="item-del" aria-label="この品目を消す">${ico('trash')}</button></div>`;
+const itemRow = it => `<div class="item" data-item="${esc(it.id)}"><input class="in" name="iname" autocomplete="off" aria-label="品目の内容" placeholder="内容" value="${esc(it.name)}"><input class="in n" name="iqty" inputmode="numeric" maxlength="5" autocomplete="off" aria-label="数量" placeholder="数量" value="${esc(it.qty)}"><button type="button" data-act="item-del" aria-label="この品目を消す">${ico('trash')}</button></div>`;
 const blankItem = () => ({ id: newId().slice(0, 8), name: '', qty: '' });
 function itemFields(items) {
-  const past = new Map();
-  [...view.requests, ...view.shipments].forEach(r => r.items.forEach(i => past.set(i.name, (past.get(i.name) || 0) + 1)));
-  const names = [...past].sort((a, b) => b[1] - a[1]).map(x => x[0]).filter(n => !CONTENTS.includes(n)).slice(0, 40);
-  return `<fieldset><legend>品目</legend><div class="chips col">${CONTENTS.map(c => `<button type="button" data-act="item-chip" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div><div id="items">${(items.length ? items : [blankItem()]).map(itemRow).join('')}</div><button type="button" class="text" style="padding-left:0" data-act="item-add">${ico('plus')}品目を追加</button><datalist id="contents">${CONTENTS.concat(names).map(c => `<option value="${esc(c)}">`).join('')}</datalist></fieldset>`;
+  return `<fieldset><legend>品目</legend><div class="chips col">${CONTENTS.map(c => `<button type="button" data-act="item-chip" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div><div id="items">${(items.length ? items : [blankItem()]).map(itemRow).join('')}</div><button type="button" class="text" style="padding-left:0" data-act="item-add">${ico('plus')}品目を追加</button></fieldset>`;
 }
 function readItems(f) {
   return $$('.item', f).map(r => ({ id: r.dataset.item, name: $('[name=iname]', r).value.trim(), qty: half($('[name=iqty]', r).value) })).filter(i => i.name || i.qty);
@@ -770,7 +767,7 @@ addEventListener('hashchange', onRoute);
 onRoute();
 sync();
 
-const VERSION = 'soufu-v16'; // sw.js の CACHE と同じ番号にする
+const VERSION = 'soufu-v17'; // sw.js の CACHE と同じ番号にする
 /** 開いたままの画面も、新しい版が出たら自動で切り替える。入力中・取り消し待ち・操作中は待つ */
 function keepFresh(sw) {
   let had = !!sw.controller, timer = 0, touched = 0;
