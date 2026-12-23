@@ -223,9 +223,10 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
   @page { margin: 14mm; }
   :root:root { color-scheme: light; } html, body { background: #fff; color: #000; font-size: 11pt; }
   body > :not(#print) { display: none !important; }
-  #print { display: block; }
+  /* 右端の線がページの境目で切れて細くならないよう、少し内側に置く */
+  #print { display: block; padding: 0 1.5mm; overflow-wrap: anywhere; }
   #print h1 { font-size: 16pt; } #print h2 { font-size: 12pt; margin: 14pt 0 5pt; }
   #print table { border-collapse: collapse; width: 100%; } #print th, #print td { border: 1px solid #000; padding: 4pt 6pt; text-align: left; } #print tr { break-inside: avoid; }
-  #print .num { text-align: right; } #print .ng { font-weight: 700; border: 2px solid #000; padding: 0 4pt; white-space: nowrap; } #print .todo { font-weight: 700; border: 2px solid #000; padding: 4pt 8pt; margin: 8pt 0; } #print .total { font-weight: 700; } #print .over { border: 2px solid #000; padding: 0 6pt; }
+  #print .num { text-align: right; white-space: nowrap; } #print th { white-space: nowrap; } #print .ng { font-weight: 700; border: 2px solid #000; padding: 0 4pt; white-space: nowrap; } #print .todo { font-weight: 700; border: 2px solid #000; padding: 4pt 8pt; margin: 8pt 0; } #print .total { font-weight: 700; } #print .over { border: 2px solid #000; padding: 0 6pt; }
 }
 @media (max-width: 340px) { .when { padding-left: 7px; gap: 2px; } .when .i { width: 22px; height: 22px; } .when .time { font-size: 35px; } .box { min-width: 60px; padding: 0 3px; } }

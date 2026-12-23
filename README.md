@@ -59,4 +59,4 @@
 
 `core.js` か `tools/server.js` を直したら `node tools/build.mjs` で `gas/Code.gs` を作り直し、Apps Scriptに貼り直して「デプロイを管理 > 編集 > 新バージョン」で更新します（URLは変わりません）。
 
-画面のファイルを直したら、`sw.js` と `app.js`（VERSION）の `soufu-v17` の数字を、同じ番号で1つ上げてください。
+画面のファイルを直したら、`sw.js` と `app.js`（VERSION）の `soufu-v18` の数字を、同じ番号で1つ上げてください。
