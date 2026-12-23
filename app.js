@@ -239,8 +239,22 @@ function catGrid(kind, get) {
     return `<span>${c}</span>` + stepper(c + 'のカゴ車', v.carts, `data-num="${kind}" data-cat="${c}" data-f="carts"`) + stepper(c + 'のオリコン', v.oricons, `data-num="${kind}" data-cat="${c}" data-f="oricons"`);
   }).join('')}</div>`;
 }
+/** 便の一覧のカード：トラックと時刻 ｜ 使用 ｜ 残り。数字は右ぞろえなので、桁が変わっても単位の位置が動かない */
+function tripCard(t, L) {
+  const r = TRUCK_LIMIT - L.carts;
+  const box = (label, n, over) => `<span class="box ${over ? 'over' : ''}"><span>${label}</span><span class="v"><span class="b">${n}</span>台</span></span>`;
+  return `<span class="when">${ico('truck')}<span class="b time">${clock(t.time)}</span></span>${box('使用', L.carts)}${box(r < 0 ? '超過' : r ? '残り' : '満車', Math.abs(r), r < 0)}`;
+}
+/** 送付明細のカード：店舗 → 台数 → 品目 → 操作 を線で区切る */
+function shipCard(s) {
+  const cell = (icon, label, n, unit) => `<span class="ic">${ico(icon)}<span>${label}</span><span class="v"><span class="b">${n}</span>${unit}</span></span>`;
+  return `<li class="scard"><div class="hd"><span class="b no">${esc(s.number)}</span><h3>${esc(s.name)}</h3>${s.items.length ? `<span class="sub n">準備 <b>${s.items.filter(i => i.ready).length}/${s.items.length}</b></span>` : ''}</div>
+  <div class="two q">${cell('cart', 'カゴ車', s.carts, '台')}${cell('crate', 'オリコン', s.oricons, '個')}</div>
+  <div class="its">${checks('ship', s, s.items)}${s.items.length > 2 && !Core.allReady(s.items) ? `<button class="text all" data-act="ship-all" data-id="${esc(s.id)}">${ico('check')}すべて準備済みにする</button>` : ''}</div>
+  <div class="two ft"><button data-act="ship-edit" data-id="${esc(s.id)}">${ico('edit')}編集</button><button data-act="ship-move" data-id="${esc(s.id)}">${ico('assign')}便を移す</button></div></li>`;
+}
 function checks(type, rec, items) {
-  return items.map(it => `<label class="chk"><input type="checkbox" data-chk="${type}" data-id="${esc(rec.id)}" data-item="${esc(it.id)}" ${it.ready ? 'checked' : ''}><span>${esc(it.name)}${it.qty === '' ? '' : ` <b class="n">×${it.qty}</b>`}</span></label>`).join('');
+  return items.map(it => `<label class="chk"><input type="checkbox" data-chk="${type}" data-id="${esc(rec.id)}" data-item="${esc(it.id)}" ${it.ready ? 'checked' : ''}><span>${esc(it.name)}</span>${it.qty === '' ? '' : `<span class="cnt">数量 <span class="b">${it.qty}</span></span>`}</label>`).join('');
 }
 const seg = (name, val, opts) => `<div class="seg" role="group">${opts.map(([v, t]) => `<button type="button" data-act="seg" data-k="${name}" data-v="${esc(v)}" aria-pressed="${v === val}">${t}</button>`).join('')}</div>`;
 
@@ -259,8 +273,8 @@ function tripRows(storeId, cur) {
   let day = '', html = '';
   list.forEach(t => {
     const L = Core.load(view, t.id);
-    if (t.date !== day) { html += (day ? '</ul>' : '') + `<h2 class="day">${dayLabel(t.date)}</h2><ul class="rows">`; day = t.date; }
-    html += `<li><a class="row" href="#/trips/${esc(t.id)}" ${t.id === cur ? 'aria-current="true"' : ''}>${dep(t, L)}</a></li>`;
+    if (t.date !== day) { html += (day ? '</ul>' : '') + `<h2 class="day">${dayLabel(t.date)}</h2><ul class="cards">`; day = t.date; }
+    html += `<li><a class="row tcard" href="#/trips/${esc(t.id)}" ${t.id === cur ? 'aria-current="true"' : ''}>${tripCard(t, L)}</a></li>`;
   });
   return html + '</ul>';
 }
@@ -270,7 +284,7 @@ function tripPage(t) {
   const L = Core.load(view, t.id), rest = TRUCK_LIMIT - L.carts;
   const counted = t.date >= ymd(new Date()) ? view.stores.filter(s => s.id === t.storeId && tallyOf(s.id).length) : [];
   const waiting = view.requests.filter(r => !r.shipmentId).length;
-  const ships = `${L.shipments.length ? `<ul class="rows" style="border-top:0">${L.shipments.map(s => `<li class="row"><div class="line"><span class="b no">${esc(s.number)}</span><span class="name">${esc(s.name)}</span><button class="text" data-act="ship-edit" data-id="${esc(s.id)}">${ico('edit')}編集</button></div><div class="line"><span class="qs">${qty('カゴ車', s.carts, 'w2')}${qty('オリコン', s.oricons, 'w3')}</span><button class="text mv" data-act="ship-move" data-id="${esc(s.id)}">${ico('assign')}便を移す</button></div>${checks('ship', s, s.items)}${s.items.length > 2 && !Core.allReady(s.items) ? `<button class="text" style="padding-left:0" data-act="ship-all" data-id="${esc(s.id)}">${ico('check')}すべて準備済みにする</button>` : ''}</li>`).join('')}</ul>` : `<div class="empty">${ico('crate')}<p>まだ明細がありません。</p></div>`}
+  const ships = `${L.shipments.length ? `<ul class="cards" style="margin-top:16px">${L.shipments.map(shipCard).join('')}</ul>` : `<div class="empty">${ico('crate')}<p>まだ明細がありません。</p></div>`}
   ${waiting ? `<div class="btns"><a class="btn small" href="#/requests">${ico('memo')}未振分の依頼 ${waiting}件を見る</a></div>` : ''}`;
   const sums = `${counted.length ? `<div class="panel" style="margin-top:16px"><p class="sub">店舗で数えた商品を、この便に足せます。</p><ul>${counted.map(s => `<li class="add"><span><b>${full(s)}</b><br>${qty('カゴ車', tallyOf(s.id).reduce((a, x) => a + x.carts, 0))}　${qty('オリコン', tallyOf(s.id).reduce((a, x) => a + x.oricons, 0))}</span><button class="btn small" data-act="tally-apply" data-store="${esc(s.id)}" data-trip="${esc(t.id)}">${ico('assign')}足す</button></li>`).join('')}</ul></div>` : ''}
   <div class="panel" style="margin-top:16px">${classesOf(t.id).length > 1 ? seg('cls', clsOf(t.id), classesOf(t.id).map(c => [c, c])) : `<h2 class="h2" style="margin:0">${MAIN}</h2>`}${catGrid('sum', c => Core.getSummary(view, t.id, clsOf(t.id), c))}</div>
