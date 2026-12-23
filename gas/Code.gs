@@ -165,7 +165,7 @@ function reply_(state, have, results) {
   var body = JSON.stringify(state);
   var digest = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, body, Utilities.Charset.UTF_8));
   // cats: このサーバーが受け付けるカテゴリー。画面はこれを見て、使えるものだけを出す
-  var out = { ok: true, digest: digest, results: results, cats: Core.CATEGORIES };
+  var out = { ok: true, digest: digest, results: results, cats: Core.CATEGORIES, can: ['sum.move'] };
   if (digest !== have) out.state = state;
   return out;
 }
@@ -518,6 +518,26 @@ var Core = (function () {
           carts: count(r.carts, 'カゴ車'), oricons: count(r.oricons, 'オリコン') };
       });
       rows.forEach(function (r) { setSummary(st, op.tripId, op.classification, r); });
+    },
+
+    /** 商品集計の一部を別の便へ移す。片方だけ変わることがないよう、1つの操作で行う。 */
+    'sum.move': function (st, op) {
+      need(st.trips, op.tripId, '便');
+      need(st.trips, op.toId, '移す先の便');
+      if (op.tripId === op.toId) throw new Error('別の便を選んでください');
+      oneOf(op.classification, CLASSES, '分類');
+      var rows = op.rows.map(function (r) {
+        var o = { id: idText(r.id), category: oneOf(r.category, CATEGORIES, 'カテゴリー'), carts: count(r.carts, 'カゴ車'), oricons: count(r.oricons, 'オリコン') };
+        var now = getSummary(st, op.tripId, op.classification, o.category);
+        if (o.carts > now.carts || o.oricons > now.oricons) throw new Error(o.category + 'は、この便にある数より多く移せません');
+        return o;
+      }).filter(function (r) { return r.carts || r.oricons; });
+      if (!rows.length) throw new Error('移す数を入れてください');
+      rows.forEach(function (r) {
+        var from = getSummary(st, op.tripId, op.classification, r.category), to = getSummary(st, op.toId, op.classification, r.category);
+        setSummary(st, op.tripId, op.classification, { id: r.id, category: r.category, carts: from.carts - r.carts, oricons: from.oricons - r.oricons });
+        setSummary(st, op.toId, op.classification, { id: r.id, category: r.category, carts: to.carts + r.carts, oricons: to.oricons + r.oricons });
+      });
     },
 
     'tally.set': function (st, op) {
