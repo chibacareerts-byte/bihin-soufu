@@ -769,4 +769,27 @@ function openSetup() {
 addEventListener('hashchange', onRoute);
 onRoute();
 sync();
-if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) keepFresh(navigator.serviceWorker);
+
+/** 開いたままの画面も、新しい版が出たら自動で切り替える。入力中・取り消し待ち・操作中は待つ */
+function keepFresh(sw) {
+  let had = !!sw.controller, timer = 0, touched = 0;
+  const swap = () => {
+    const a = document.activeElement;
+    if (dlg.open || $('#reuse') || $('#connect') || q.ops.some(o => o.hold > Date.now()) || (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== 'checkbox')) return;
+    if (!document.hidden && Date.now() - touched < 5000) return;
+    clearInterval(timer);
+    location.reload();
+  };
+  ['pointerdown', 'keydown', 'scroll'].forEach(n => addEventListener(n, () => { touched = Date.now(); }, { passive: true, capture: true }));
+  sw.addEventListener('controllerchange', () => {
+    if (had && !timer) { timer = setInterval(swap, 1000); swap(); }
+    had = true;
+  });
+  sw.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    const look = () => { if (navigator.onLine) reg.update().catch(() => {}); };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
+    addEventListener('focus', look);
+    setInterval(look, 10 * 60000);
+  }).catch(() => {});
+}
