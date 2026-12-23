@@ -184,7 +184,7 @@ const canMove = () => conn.mode === 'local' || (saved.can || []).includes('sum.m
 const storeOf = id => Core.find(view.stores, id) || { id: '', number: '', name: '店舗なし' };
 const full = s => esc((s.number + ' ' + s.name).trim());
 const byTime = (a, b) => (a.date + a.time < b.date + b.time ? -1 : a.date + a.time > b.date + b.time ? 1 : 0);
-const byNo = (a, b) => (a.number < b.number ? -1 : a.number > b.number ? 1 : 0);
+const byNo = (a, b) => a.number - b.number || (a.number < b.number ? -1 : a.number > b.number ? 1 : 0);
 
 /* アイコン（24×24の線画） */
 const ICONS = {
@@ -248,7 +248,7 @@ function tripCard(t, L) {
 /** 送付明細のカード：店舗 → 台数 → 品目 → 操作 を線で区切る */
 function shipCard(s) {
   const cell = (icon, label, n, unit) => `<span class="ic">${ico(icon)}<span>${label}</span><span class="v"><span class="b">${n}</span>${unit}</span></span>`;
-  return `<li class="scard"><div class="hd"><span class="b no">${esc(s.number)}</span><h3>${esc(s.name)}</h3>${s.items.length ? `<span class="sub n">準備 <b>${s.items.filter(i => i.ready).length}/${s.items.length}</b></span>` : ''}</div>
+  return `<li class="scard"><div class="hd">${s.number ? `<span class="b no">${esc(s.number)}</span>` : ''}<h3>${esc(s.name || '店舗なし')}</h3>${s.items.length ? `<span class="sub n">準備 <b>${s.items.filter(i => i.ready).length}/${s.items.length}</b></span>` : ''}</div>
   <div class="two q">${cell('cart', 'カゴ車', s.carts, '台')}${cell('crate', 'オリコン', s.oricons, '個')}</div>
   <div class="its">${checks('ship', s, s.items)}${s.items.length > 2 && !Core.allReady(s.items) ? `<button class="text all" data-act="ship-all" data-id="${esc(s.id)}">${ico('check')}すべて準備済みにする</button>` : ''}</div>
   <div class="two ft"><button data-act="ship-edit" data-id="${esc(s.id)}">${ico('edit')}編集</button><button data-act="ship-move" data-id="${esc(s.id)}">${ico('assign')}便を移す</button></div></li>`;
@@ -369,6 +369,8 @@ const statusBtn = () => { const s = statusText(); return `<button class="sync ${
 function renderStatus() { const b = $('.sync'); if (b) morph(b, el(statusBtn())); }
 
 function render() {
+  // 4桁の店舗番号が1つでもあれば、番号の幅を4桁分にそろえて店舗名の位置をずらさない
+  document.body.classList.toggle('n4', [...view.stores, ...view.shipments, ...view.requests].some(x => x.number.length > 3));
   if (dead) return;
   if (!conn) return paint(startPage());
   const { tab, id } = route();
@@ -482,7 +484,7 @@ function known() {
 }
 function storeFields(r) {
   const m = known();
-  return `<div class="two nos">${field('店舗番号', `<input class="in n" name="number" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="001" value="${esc(r.number)}">`)}${field('店舗名', `<input class="in" name="name" autocomplete="off" list="names" value="${esc(r.name)}">`)}</div><datalist id="names">${[...m].map(([n, s]) => `<option value="${esc(s)}">${esc(n)}</option>`).join('')}</datalist>`;
+  return `<div class="two nos">${field('店舗番号', `<input class="in n" name="number" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0001" value="${esc(r.number)}">`)}${field('店舗名', `<input class="in" name="name" autocomplete="off" list="names" value="${esc(r.name)}">`)}</div><datalist id="names">${[...m].map(([n, s]) => `<option value="${esc(s)}">${esc(n)}</option>`).join('')}</datalist>`;
 }
 function wireStore(f) {
   const no = f.elements.number, nm = f.elements.name, m = known();
@@ -534,7 +536,7 @@ function tripForm(old, storeId) {
 }
 function shipForm(old, tripId) {
   const r = old || { number: '', name: '', carts: 0, oricons: 0, items: [] };
-  const f = openForm(old ? '明細を編集' : '明細を追加', storeFields(r) + itemFields(r.items) + `<div class="two">${stepField('カゴ車', 'carts', r.carts)}${stepField('オリコン', 'oricons', r.oricons)}</div>` + (old ? extra('ship-del', old.id, old.requestId ? 'undo' : 'trash', old.requestId ? '便から外して依頼に戻す' : '明細を削除') : ''), '保存', f => {
+  const f = openForm(old ? '明細を編集' : '明細を追加', storeFields(r) + (old && old.requestId ? '' : '<p class="note">空カゴ車の返却などは、店舗を空のまま保存できます</p>') + itemFields(r.items) + `<div class="two">${stepField('カゴ車', 'carts', r.carts)}${stepField('オリコン', 'oricons', r.oricons)}</div>` + (old ? extra('ship-del', old.id, old.requestId ? 'undo' : 'trash', old.requestId ? '便から外して依頼に戻す' : '明細を削除') : ''), '保存', f => {
     const set = { number: val(f, 'number'), name: val(f, 'name'), carts: num(f, 'carts'), oricons: num(f, 'oricons'), items: readItems(f) };
     if (!old) set.tripId = tripId;
     saveForm('ship.save', old, set, '明細を保存しました');
@@ -570,7 +572,7 @@ function moveForm(ship) {
   const list = upcoming().filter(t => t.id !== ship.tripId);
   if (!list.length) return toast('ほかに今日以降の便がありません', '便を追加', () => tripForm(null, from.storeId));
   list.sort((a, b) => (b.storeId === from.storeId) - (a.storeId === from.storeId) || byTime(a, b)); // 同じ店舗の便を先に
-  openForm('どの便に移しますか？', `<p>${full(ship)}<br><span class="sub">カゴ車 ${ship.carts}台　オリコン ${ship.oricons}個</span></p><div>${list.map(t => `<button type="button" class="pick to" data-act="ship-to" data-id="${esc(ship.id)}" data-trip="${esc(t.id)}"><span class="sub n">${esc(storeOf(t.storeId).name)}　${dayLabel(t.date)}</span>${dep(t, Core.load(view, t.id))}</button>`).join('')}</div>`, '', () => false);
+  openForm('どの便に移しますか？', `<p>${full(ship) || '店舗なし'}<br><span class="sub">カゴ車 ${ship.carts}台　オリコン ${ship.oricons}個</span></p><div>${list.map(t => `<button type="button" class="pick to" data-act="ship-to" data-id="${esc(ship.id)}" data-trip="${esc(t.id)}"><span class="sub n">${esc(storeOf(t.storeId).name)}　${dayLabel(t.date)}</span>${dep(t, Core.load(view, t.id))}</button>`).join('')}</div>`, '', () => false);
 }
 /** 商品集計を別の便へ移す。超過しているときは、超過分をあらかじめ入れておく。 */
 function sumMoveForm(tripId) {
@@ -767,7 +769,7 @@ addEventListener('hashchange', onRoute);
 onRoute();
 sync();
 
-const VERSION = 'soufu-v19'; // sw.js の CACHE と同じ番号にする
+const VERSION = 'soufu-v20'; // sw.js の CACHE と同じ番号にする
 /** 開いたままの画面も、新しい版が出たら自動で切り替える。入力中・取り消し待ち・操作中は待つ */
 function keepFresh(sw) {
   let had = !!sw.controller, timer = 0, touched = 0;

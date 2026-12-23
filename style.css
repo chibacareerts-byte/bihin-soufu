@@ -80,7 +80,7 @@ main > * { flex: none; min-width: 0; }
 .dep { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
 .dep .time { min-width: 2.3em; text-align: right; font-size: 42px; color: var(--time); }
 .dep .name { font-size: 17px; font-weight: 700; line-height: 1.35; }
-.dep > .i { grid-column: 3; } .dep > .i { color: var(--sub); } .dep .num { min-width: 0; text-align: left; }
+.dep > .i { grid-column: 3; } .dep > .i { color: var(--sub); } .dep .num { min-width: 0; text-align: left; } .n4 .dep .num, .n4 .no { min-width: 2.15em; } .note { margin: 8px 0 0; font-size: 13px; color: var(--sub); }
 .rows.first { margin-top: -16px; border-top: 0; } .rows.first > li:first-child { border-top: 0; }
 .pickseg .seg { margin: 0; padding: 0; }
 .trip { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px; } .trip > .i { width: 30px; height: 30px; color: var(--sub); }
