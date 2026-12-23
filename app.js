@@ -769,8 +769,8 @@ function openSetup() {
 addEventListener('hashchange', onRoute);
 onRoute();
 sync();
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) keepFresh(navigator.serviceWorker);
 
+const VERSION = 'soufu-v15'; // sw.js の CACHE と同じ番号にする
 /** 開いたままの画面も、新しい版が出たら自動で切り替える。入力中・取り消し待ち・操作中は待つ */
 function keepFresh(sw) {
   let had = !!sw.controller, timer = 0, touched = 0;
@@ -792,9 +792,17 @@ function keepFresh(sw) {
   sw.register('sw.js', { updateViaCache: 'none' }).then(reg => {
     watch(() => { if (navigator.onLine) reg.update().catch(() => {}); });
   }, () => {
-    // 登録できないブラウザでは、版の書かれたファイルを読み比べる
-    let first = '';
-    const look = () => fetch('sw.js', { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { if (first && t && t !== first) found(); first = first || t; }).catch(() => {});
+    // 登録できないブラウザでは、版の番号を比べる。古いファイルが使い回されないよう、取り直してから切り替える
+    const look = async () => {
+      try {
+        const r = await fetch('sw.js', { cache: 'no-store' }), v = r.ok && ((await r.text()).match(/soufu-v\d+/) || [])[0];
+        if (!v || v === VERSION || sessionStorage['soufu.tried'] === v) return;
+        await Promise.all(['./', 'index.html', 'style.css', 'theme.js', 'core.js', 'app.js'].map(async f => { if (!(await fetch(f, { cache: 'reload' })).ok) throw 0; }));
+        sessionStorage['soufu.tried'] = v; // 同じ版で読み込み直しを繰り返さない
+        found();
+      } catch (e) { /* 次の確認でもう一度ためす */ }
+    };
     look(); watch(look);
   });
 }
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) keepFresh(navigator.serviceWorker);
