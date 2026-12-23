@@ -77,6 +77,10 @@ var Core = (function () {
 
   /* ---------- 品目 ---------- */
   /** 品目を整える。準備状態は、同じ品目IDの現在の状態(prev)を引き継ぐ。 */
+  /** 用意できた数。入れていなければ ''（チェックだけで管理） */
+  function doneOf(it) { return it.done === undefined || it.done === null ? '' : it.done; }
+  /** 用意できた数が足りているか。数量のない品目は、1つでも用意できれば済 */
+  function enough(qty, done) { return qty === '' ? done > 0 : done >= qty; }
   function normItems(items, prev) {
     if (!items || !items.length) throw new Error('品目を1つ以上入力してください');
     var used = {};
@@ -86,11 +90,12 @@ var Core = (function () {
       used[id] = true;
       var old = find(prev || [], id);
       var q = it.qty === '' || it.qty === null || it.qty === undefined ? '' : count(it.qty, '数量');
-      return { id: id, name: text(it.name, '品目の内容'), qty: q, ready: old ? !!old.ready : !!it.ready };
+      var from = old || it, d = doneOf(from) === '' ? '' : count(from.done, '用意できた数');
+      return { id: id, name: text(it.name, '品目の内容'), qty: q, ready: d === '' ? !!from.ready : enough(q, d), done: d };
     });
   }
   function copyItems(items) {
-    return (items || []).map(function (it) { return { id: it.id, name: it.name, qty: it.qty, ready: !!it.ready }; });
+    return (items || []).map(function (it) { return { id: it.id, name: it.name, qty: it.qty, ready: !!it.ready, done: doneOf(it) }; });
   }
   function allReady(items) {
     return items.length > 0 && items.every(function (it) { return it.ready; });
@@ -133,9 +138,14 @@ var Core = (function () {
     return defaults;
   }
   function markItems(items, op) {
-    if (op.itemId === undefined) return items.map(function (it) { return merged(it, { ready: !!op.ready }); });
+    // チェックで済にすると数の記録は消える。数を入れたときは、足りていれば自動で済になる
+    if (op.itemId === undefined) return items.map(function (it) { return it.ready && op.ready ? it : merged(it, { ready: !!op.ready, done: '' }); });
     need(items, op.itemId, '品目');
-    return items.map(function (it) { return it.id === op.itemId ? merged(it, { ready: !!op.ready }) : it; });
+    var n = op.done === undefined ? 0 : count(op.done, '用意できた数');
+    return items.map(function (it) {
+      if (it.id !== op.itemId) return it;
+      return op.done === undefined ? merged(it, { ready: !!op.ready, done: '' }) : merged(it, { ready: n > 0 && enough(it.qty, n), done: n || '' });
+    });
   }
 
   /* ---------- 操作 ---------- */
@@ -345,12 +355,23 @@ var Core = (function () {
     if (!m) return String(t || '');
     return m[2] === '00' ? Number(m[1]) + '時便' : Number(m[1]) + ':' + m[2] + '便';
   }
+  /** 印刷・PDFの文字の大きさ。k は 1（ふつう）〜 0.73（約8pt）。小さくするほど行間もつめる */
+  function sheetStyle(k) {
+    var n = Math.min(1, Math.max(0.73, Number(k) || 1)), less = 1 - n;
+    return { font: (11 * n).toFixed(2) + 'pt', pad: (0.36 - less * 0.95).toFixed(3) + 'em', line: (1.5 - less).toFixed(2) };
+  }
   /** 印刷・PDF共通の本文 */
   function sheetHtml(st, tripId) {
     var trip = need(st.trips, tripId, '便');
     var L = load(st, tripId);
     function num(n) { return '<td class="num">' + n + '</td>'; }
-    // 品目ごとに1行。準備できていないものは「在庫なし」を枠で囲み、品目も太字にする
+    // 品目ごとに1行。準備できていないものは「在庫なし」か「一部 30/50」を枠で囲み、品目も太字にする
+    function state(it) {
+      if (!it) return '';
+      var d = doneOf(it);
+      if (it.ready) return '済' + (d === '' ? '' : ' ' + d);
+      return '<span class="ng">' + (d === '' ? '在庫なし' : '一部 ' + d + '/' + it.qty) + '</span>';
+    }
     var ships = L.shipments.map(function (s) {
       var n = s.items.length || 1, span = ' rowspan="' + n + '"';
       function tail(first) { return first ? num(s.carts).replace('<td', '<td' + span) + num(s.oricons).replace('<td', '<td' + span) : ''; }
@@ -358,10 +379,9 @@ var Core = (function () {
         var name = it ? esc(summary([it])) : '';
         return '<tr>' + (k ? '' : '<td' + span + '>' + esc(s.number) + '</td><td' + span + '>' + esc(s.name || (s.number ? '' : '店舗なし')) + '</td>') +
           '<td>' + (it && !it.ready ? '<b>' + name + '</b>' : name) + '</td>' +
-          '<td>' + (!it ? '' : it.ready ? '済' : '<span class="ng">在庫なし</span>') + '</td>' + tail(!k) + '</tr>';
+          '<td>' + state(it) + '</td>' + tail(!k) + '</tr>';
       }).join('');
     }).join('') || '<tr><td colspan="6">明細なし</td></tr>';
-    var rest = L.items - L.ready;
     var sums = L.summaries.map(function (s) {
       return '<tr><td>' + esc(s.classification) + '</td><td>' + esc(s.category) + '</td>' + num(s.carts) + num(s.oricons) + '</tr>';
     }).join('') || '<tr><td colspan="4">集計なし</td></tr>';
@@ -369,7 +389,6 @@ var Core = (function () {
     return '<h1>' + esc(trip.date) + ' ' + esc(timeLabel(trip.time)) + '</h1>' +
       '<p>カゴ車 ' + L.carts + '/' + TRUCK_LIMIT +
       '台　オリコン ' + L.oricons + '個' + (L.carts > TRUCK_LIMIT ? '　<b class="over">上限超過</b>' : '') + '</p>' +
-      (!L.items ? '' : rest ? '<p class="todo">在庫なしの品目が' + rest + '件あります（準備 ' + L.ready + '/' + L.items + '）</p>' : '<p>準備 ' + L.ready + '/' + L.items + '　すべて準備済み</p>') +
       '<h2>送付明細</h2><table><tr><th>店舗番号</th><th>店舗名</th><th>内容</th><th>準備</th>' + nh + ships +
       '<tr class="total"><td colspan="4">小計</td>' + num(L.shipCarts) + num(L.shipOricons) + '</tr></table>' +
       '<h2>商品集計</h2><table><tr><th>分類</th><th>カテゴリー</th>' + nh + sums +
@@ -380,6 +399,6 @@ var Core = (function () {
   return {
     TRUCK_LIMIT: TRUCK_LIMIT, KEYS: KEYS, CONTENTS: CONTENTS, CLASSES: CLASSES, CATEGORIES: CATEGORIES,
     emptyState: emptyState, find: find, applyOp: applyOp, load: load, getSummary: getSummary,
-    allReady: allReady, summary: summary, esc: esc, timeLabel: timeLabel, sheetHtml: sheetHtml
+    allReady: allReady, summary: summary, esc: esc, timeLabel: timeLabel, sheetHtml: sheetHtml, sheetStyle: sheetStyle, doneOf: doneOf
   };
 })();

@@ -180,6 +180,7 @@ const cats = () => CATEGORIES.filter(c => c !== '返品' || conn.mode === 'local
 const MAIN = CLASSES[0];
 const classesOf = tripId => CLASSES.filter(c => c === MAIN || view.summaries.some(s => s.tripId === tripId && s.classification === c));
 const clsOf = tripId => (classesOf(tripId).includes(ui.cls) ? ui.cls : MAIN);
+const canDone = () => conn.mode === 'local' || (saved.can || []).includes('done');
 const canMove = () => conn.mode === 'local' || (saved.can || []).includes('sum.move');
 const storeOf = id => Core.find(view.stores, id) || { id: '', number: '', name: '店舗なし' };
 const full = s => esc((s.number + ' ' + s.name).trim());
@@ -253,8 +254,23 @@ function shipCard(s) {
   <div class="its">${checks('ship', s, s.items)}${s.items.length > 2 && !Core.allReady(s.items) ? `<button class="text all" data-act="ship-all" data-id="${esc(s.id)}">${ico('check')}すべて準備済みにする</button>` : ''}</div>
   <div class="two ft"><button data-act="ship-edit" data-id="${esc(s.id)}">${ico('edit')}編集</button><button data-act="ship-move" data-id="${esc(s.id)}">${ico('assign')}便を移す</button></div></li>`;
 }
+/** 用意できた数。「用意 30/50」を押すと数を入れられる。チェックだけなら全部用意できた扱い */
+function doneButton(type, rec, it) {
+  if (!canDone()) return it.qty === '' ? '' : `<span class="cnt">数量 <span class="b">${it.qty}</span></span>`;
+  const d = Core.doneOf(it), n = d !== '' ? d : it.ready ? (it.qty === '' ? '済' : it.qty) : it.qty === '' ? '−' : 0;
+  return `<button type="button" class="cnt" data-act="done" data-type="${type}" data-id="${esc(rec.id)}" data-item="${esc(it.id)}" aria-label="${esc(it.name)}の用意できた数を入れる">用意 <span class="b ${n === '済' ? 'ok' : ''}">${n}</span>${it.qty === '' ? '' : `<span class="of n">/${it.qty}</span>`}</button>`;
+}
+function doneForm(type, id, itemId) {
+  const rec = Core.find(type === 'ship' ? view.shipments : view.requests, id), ship = type === 'req' && rec && rec.shipmentId && Core.find(view.shipments, rec.shipmentId);
+  const it = rec && Core.find((ship || rec).items, itemId);
+  if (!it) return;
+  const d = Core.doneOf(it), f = openForm('用意できた数', `<p><b>${esc(it.name)}</b>${it.qty === '' ? '' : `<br><span class="sub">必要な数 ${it.qty}</span>`}</p>${stepField('用意できた数', 'done', d !== '' ? d : it.ready ? it.qty || 0 : 0).replace('maxlength="4"', 'maxlength="5"')}`, '保存', f => {
+    act({ type: type + '.ready', id, itemId, done: num(f, 'done') });
+  });
+  f.elements.done.focus();
+}
 function checks(type, rec, items) {
-  return items.map(it => `<label class="chk"><input type="checkbox" data-chk="${type}" data-id="${esc(rec.id)}" data-item="${esc(it.id)}" ${it.ready ? 'checked' : ''}><span>${esc(it.name)}</span>${it.qty === '' ? '' : `<span class="cnt">数量 <span class="b">${it.qty}</span></span>`}</label>`).join('');
+  return items.map(it => `<div class="ck"><label class="chk"><input type="checkbox" data-chk="${type}" data-id="${esc(rec.id)}" data-item="${esc(it.id)}" ${it.ready ? 'checked' : ''}><span>${esc(it.name)}</span></label>${doneButton(type, rec, it)}</div>`).join('');
 }
 const seg = (name, val, opts) => `<div class="seg" role="group">${opts.map(([v, t]) => `<button type="button" data-act="seg" data-k="${name}" data-v="${esc(v)}" aria-pressed="${v === val}">${t}</button>`).join('')}</div>`;
 
@@ -655,6 +671,7 @@ const ACTS = {
   },
   'ship-new': () => shipForm(null, route().id),
   'ship-edit': d => shipForm(Core.find(view.shipments, d.id)),
+  done: d => doneForm(d.type, d.id, d.item),
   'ship-all': d => act({ type: 'ship.ready', id: d.id, ready: true }),
   'ship-del': d => { dlg.close(); const s = Core.find(view.shipments, d.id); act({ type: 'ship.delete', id: d.id }, s.requestId ? '依頼を未振分に戻しました' : '明細を削除しました'); },
   'sum-move': () => sumMoveForm(route().id),
@@ -672,12 +689,12 @@ const ACTS = {
   'req-un': d => { dlg.close(); act({ type: 'req.unassign', id: d.id }, '未振分に戻しました'); },
   'req-del': d => { dlg.close(); const r = Core.find(view.requests, d.id); act({ type: 'req.delete', id: d.id }, r.shipmentId ? '依頼を削除しました。便の明細は残っています' : '依頼を削除しました'); },
   'tally-apply': d => tallyForm(d.store, d.trip),
-  print: () => { dlg.close(); const t = document.title, r = Core.find(view.trips, route().id); $('#print').innerHTML = Core.sheetHtml(view, r.id); document.title = `回収便_${r.date.replace(/-/g, '')}_${r.time.replace(':', '')}`; window.print(); document.title = t; },
+  print: () => { dlg.close(); const t = document.title, r = Core.find(view.trips, route().id); fitSheet(r.id); document.title = `回収便_${r.date.replace(/-/g, '')}_${r.time.replace(':', '')}`; window.print(); document.title = t; },
   pdf: async (d, b) => {
     dlg.close();
     if (q.ops.length) { releaseHolds(); sync(); return toast('保存が終わってからもう一度押してください'); }
     const id = route().id; b.disabled = true; toast('PDFを作っています');
-    let r; try { r = await call({ action: 'pdf', tripId: id }, 90000); } catch (e) { r = null; }
+    let r; try { r = await call({ action: 'pdf', tripId: id, fit: fitSheet(id) }, 90000); } catch (e) { r = null; }
     b.disabled = false;
     if (r && r.ok && /^https:\/\//.test(r.url)) toast('DriveにPDFを保存しました', '開く', () => window.open(r.url, '_blank', 'noopener')); else toast('PDFを作れませんでした。' + (r ? r.error : '電波を確認してください'));
   },
@@ -769,7 +786,20 @@ addEventListener('hashchange', onRoute);
 onRoute();
 sync();
 
-const VERSION = 'soufu-v20'; // sw.js の CACHE と同じ番号にする
+/** 印刷する紙面を作り、1枚に収まる大きさを探す。読みにくいほど小さくなるなら縮めず、2枚以上にする */
+function fitSheet(tripId) {
+  const p = $('#print');
+  p.innerHTML = Core.sheetHtml(view, tripId);
+  const set = k => { const z = Core.sheetStyle(k); p.style.setProperty('--pf', z.font); p.style.setProperty('--pp', z.pad); p.style.setProperty('--pl', z.line); };
+  const page = 248 * 96 / 25.4; // A4とレターの両方に収まる高さ
+  let fit = 1;
+  p.className = 'measure';
+  for (let k = 100; k >= 73; k -= 3) { set(k / 100); if (p.offsetHeight <= page) { fit = k / 100; break; } }
+  p.className = '';
+  set(fit);
+  return fit;
+}
+const VERSION = 'soufu-v21'; // sw.js の CACHE と同じ番号にする
 /** 開いたままの画面も、新しい版が出たら自動で切り替える。入力中・取り消し待ち・操作中は待つ */
 function keepFresh(sw) {
   let had = !!sw.controller, timer = 0, touched = 0;
