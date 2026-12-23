@@ -224,6 +224,14 @@ const tripsOf = id => view.trips.filter(t => (id === 'none' ? !Core.find(view.st
 const tallyOf = id => view.tallies.filter(x => x.storeId === id && (x.carts || x.oricons));
 /** 案内板の1行：時刻・あと何台 */
 const dep = (t, L) => `<span class="dep"><span class="b time">${clock(t.time)}</span>${left(L)}`;
+/** 便の一覧の1行：トラック・時刻・カゴ車の使用数・あと何台（オリコンと準備は便を開いて見る） */
+const run = (t, L) => `<span class="run">${ico('truck')}<span class="b time">${clock(t.time)}</span><span class="use">${qty('カゴ車', L.carts, 'w2')}${left(L)}</span></span>`;
+/** 店舗のレンタル残り（レンタル数 − その店舗の全便で使っている数） */
+function rentalLeft(s) {
+  const used = tripsOf(s.id).reduce((a, t) => { const L = Core.load(view, t.id); a.carts += L.carts; a.oricons += L.oricons; return a; }, { carts: 0, oricons: 0 });
+  return { carts: s.rentalCarts - used.carts, oricons: s.rentalOricons - used.oricons };
+}
+const rentalCell = (label, rest, total, unit) => `<div><dt>${label}${rest < 0 ? '　<span class="warn">不足</span>' : ''}</dt><dd><span class="b${rest < 0 ? ' warn' : ''}">${rest}</span>${unit}<span class="of">/ ${total}${unit}</span></dd></div>`;
 /** kind を付けると数字を右ぞろえの決まった幅にする（桁が変わっても位置がずれない） */
 const qty = (label, n, kind) => `<span class="qty">${label} <span class="b ${kind || ''}">${n}</span></span>`;
 function stepper(label, value, data) {
@@ -256,7 +264,7 @@ function tripRows(storeId, cur) {
   list.forEach(t => {
     const L = Core.load(view, t.id);
     if (t.date !== day) { html += (day ? '</ul>' : '') + `<h2 class="day">${dayLabel(t.date)}</h2><ul class="rows">`; day = t.date; }
-    html += `<li><a class="row" href="#/trips/${esc(t.id)}" ${t.id === cur ? 'aria-current="true"' : ''}>${dep(t, L)}<span class="meta cols">${qty('カゴ車', L.carts, 'w2')}${qty('オリコン', L.oricons, 'w3')}${qty('準備', L.items ? L.ready + '/' + L.items : '–', 'w5')}</span></span></a></li>`;
+    html += `<li><a class="row" href="#/trips/${esc(t.id)}" ${t.id === cur ? 'aria-current="true"' : ''}>${run(t, L)}</a></li>`;
   });
   return html + '</ul>';
 }
@@ -307,9 +315,9 @@ function storeList(cur) {
 }
 function storePage(s) {
   if (!s.id) return `<div class="head"><div class="who"><h2>店舗が決まっていない便</h2><p class="sub">便を開き、右上の「︙」から店舗を選べます。</p></div></div>${whenSeg()}${tripRows('none')}<div class="pad"></div>`;
-  const tally = ui.when === 'tally';
+  const tally = ui.when === 'tally', rest = rentalLeft(s);
   return `<div class="shop"><span class="b">${esc(s.number)}</span><h2>${esc(s.name)}</h2><button class="text" data-act="store-edit">${ico('edit')}編集</button></div>
-  <dl class="rental"><div><dt>レンタルカゴ車</dt><dd><span class="b">${s.rentalCarts}</span>台</dd></div><div><dt>レンタルオリコン</dt><dd><span class="b">${s.rentalOricons}</span>個</dd></div></dl>
+  <dl class="rental">${rentalCell('カゴ車の残り', rest.carts, s.rentalCarts, '台')}${rentalCell('オリコンの残り', rest.oricons, s.rentalOricons, '個')}</dl>
   ${whenSeg(true)}
   ${tally ? `<p class="sub" style="margin-top:14px">売場で数えた台数を入れておき、あとで便にまとめて足せます。</p>${catGrid('tally', c => Core.find(view.tallies, s.id + ':' + c) || { carts: 0, oricons: 0 })}` : tripRows(s.id)}<div class="end"></div>
   <div class="bar">${tally ? `<button class="btn main" data-act="tally-apply" data-store="${esc(s.id)}" ${tallyOf(s.id).length ? '' : 'disabled'}>${ico('assign')}集計を便に反映</button>` : `<button class="btn main" data-act="trip-new" data-store="${esc(s.id)}">${ico('plus')}便を追加</button>`}</div>`;

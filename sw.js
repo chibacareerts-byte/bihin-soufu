@@ -1,5 +1,5 @@
 // 圏外でも開けるように画面のファイルを保存しておく。電波があれば新しいものを優先する。
-const CACHE = 'soufu-v9';
+const CACHE = 'soufu-v10';
 const FILES = ['./', 'index.html', 'style.css', 'theme.js', 'numbers.woff2', 'core.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
