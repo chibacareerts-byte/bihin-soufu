@@ -106,7 +106,7 @@ function doPost(e) {
     var pass = PropertiesService.getScriptProperties().getProperty('PASSCODE');
     if (!pass) return json_({ ok: false, code: 'nopass', error: 'スプレッドシートのメニュー「備品送付管理 > 合言葉を表示」を先に実行してください' });
     if (String(req.pass || '') !== pass) return json_({ ok: false, code: 'auth', error: '合言葉が違います' });
-    if (req.action === 'pdf') return json_(createPdf_(String(req.tripId)));
+    if (req.action === 'pdf') return json_(createPdf_(String(req.tripId), req.fit));
     return json_(sync_(req));
   } catch (err) {
     console.error(err && err.stack || err);
@@ -165,7 +165,7 @@ function reply_(state, have, results) {
   var body = JSON.stringify(state);
   var digest = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, body, Utilities.Charset.UTF_8));
   // cats: このサーバーが受け付けるカテゴリー。画面はこれを見て、使えるものだけを出す
-  var out = { ok: true, digest: digest, results: results, cats: Core.CATEGORIES, can: ['sum.move'] };
+  var out = { ok: true, digest: digest, results: results, cats: Core.CATEGORIES, can: ['sum.move', 'done'] };
   if (digest !== have) out.state = state;
   return out;
 }
@@ -290,25 +290,28 @@ function items_(json, content, ready) {
   if (Array.isArray(arr) && arr.length) {
     return arr.map(function (it, i) {
       var noQty = it.qty === '' || it.qty === null || it.qty === undefined;
-      return { id: String(it.id || 'i' + i), name: String(it.name || ''), qty: noQty ? '' : n_(it.qty), ready: !!it.ready };
+      return { id: String(it.id || 'i' + i), name: String(it.name || ''), qty: noQty ? '' : n_(it.qty), ready: !!it.ready, done: n_(it.done) || '' };
     });
   }
-  return content ? [{ id: 'i0', name: String(content), qty: '', ready: yes_(ready) }] : [];
+  return content ? [{ id: 'i0', name: String(content), qty: '', ready: yes_(ready), done: '' }] : [];
 }
 
 /* ============================================================
  * PDF（Driveへ保存）
  * ============================================================ */
 
-function createPdf_(tripId) {
+/** fit: 1枚に収めるための縮小率。画面側で測った値が届く */
+function createPdf_(tripId, fit) {
   ensureSheets_(false);
   var st = readAll_().state;
   var body = Core.sheetHtml(st, tripId);
   var trip = Core.find(st.trips, tripId);
+  var z = Core.sheetStyle(fit);
   var html = '<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><style>' +
-    'body{font-family:sans-serif;color:#000;margin:32px;font-size:14px}h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:24px 0 8px}' +
-    'table{border-collapse:collapse;width:100%}th,td{border:1px solid #000;padding:6px 8px;text-align:left}th{background:#eee}' +
-    '.num{text-align:right}.total{font-weight:bold}.over{background:#000;color:#fff;padding:2px 10px}.ng{font-weight:bold;border:2px solid #000;padding:0 5px}.todo{font-weight:bold;border:2px solid #000;padding:5px 10px}</style></head><body>' + body + '</body></html>';
+    'body{font-family:sans-serif;color:#000;margin:4mm;overflow-wrap:anywhere;font-size:' + z.font + ';line-height:' + z.line + '}' +
+    'h1{font-size:1.45em;margin:0}h2{font-size:1.09em;margin:1.2em 0 .4em}p{margin:0}' +
+    'table{border-collapse:collapse;width:100%}th,td{border:1px solid #000;padding:' + z.pad + ' .55em;text-align:left}tr{break-inside:avoid}th{white-space:nowrap}' +
+    '.num{text-align:right;white-space:nowrap}.total{font-weight:bold}.over{border:2px solid #000;padding:0 .55em}.ng{font-weight:bold;border:2px solid #000;padding:0 .36em;white-space:nowrap}</style></head><body>' + body + '</body></html>';
   var name = ('回収便_' + trip.date.replace(/-/g, '') + '_' + trip.time.replace(':', ''))
     .replace(/[\\\/:*?"<>|]/g, '_') + '.pdf';
   var blob = HtmlService.createHtmlOutput(html).getAs(MimeType.PDF).setName(name);
