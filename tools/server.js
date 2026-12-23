@@ -269,7 +269,8 @@ function writeChanges_(key, raw, before, records) {
 /* ---------- セルの値をアプリの形式に直す ---------- */
 
 function n_(v) { var n = Number(v); return isNaN(n) ? 0 : n; }
-function num3_(v) { return typeof v === 'number' ? ('000' + v).slice(-3) : String(v); }
+/** 数値で入っている店舗番号は3桁にそろえる（12 → 012）。4桁はそのまま */
+function num3_(v) { return typeof v !== 'number' ? String(v) : v < 1000 ? ('000' + v).slice(-3) : String(v); }
 function isDate_(v) { return Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime()); }
 function fmt_(v, f) {
   var tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || Session.getScriptTimeZone();

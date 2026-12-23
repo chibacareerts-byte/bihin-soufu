@@ -269,7 +269,8 @@ function writeChanges_(key, raw, before, records) {
 /* ---------- セルの値をアプリの形式に直す ---------- */
 
 function n_(v) { var n = Number(v); return isNaN(n) ? 0 : n; }
-function num3_(v) { return typeof v === 'number' ? ('000' + v).slice(-3) : String(v); }
+/** 数値で入っている店舗番号は3桁にそろえる（12 → 012）。4桁はそのまま */
+function num3_(v) { return typeof v !== 'number' ? String(v) : v < 1000 ? ('000' + v).slice(-3) : String(v); }
 function isDate_(v) { return Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime()); }
 function fmt_(v, f) {
   var tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || Session.getScriptTimeZone();
@@ -378,7 +379,7 @@ var Core = (function () {
   }
   function storeNumber(v) {
     var s = String(v === null || v === undefined ? '' : v);
-    if (!/^\d{3}$/.test(s)) throw new Error('店舗番号は3桁の数字で入力してください');
+    if (!/^\d{3,4}$/.test(s)) throw new Error('店舗番号は3桁か4桁の数字で入力してください');
     return s;
   }
   function date(v, label) {
@@ -491,8 +492,10 @@ var Core = (function () {
       var b = baseOf(st.shipments, op, '明細', { tripId: '', number: '', name: '', carts: 0, oricons: 0, items: [], requestId: '' });
       var m = merged(b, op.set);
       need(st.trips, m.tripId, '便');
+      var free = !b.requestId && !clean(m.number);
       var rec = {
-        id: b.id, tripId: m.tripId, number: storeNumber(m.number), name: text(m.name, '店舗名'),
+        // 空のカゴ車の返却などは店舗がないので、番号も店舗名も空でよい（依頼から振り分けた明細は必要）
+        id: b.id, tripId: m.tripId, number: free ? '' : storeNumber(m.number), name: free ? clean(m.name) : text(m.name, '店舗名'),
         carts: count(m.carts, 'カゴ車'), oricons: count(m.oricons, 'オリコン'),
         items: normItems(m.items, b.items), requestId: b.requestId || ''
       };
@@ -675,7 +678,7 @@ var Core = (function () {
       function tail(first) { return first ? num(s.carts).replace('<td', '<td' + span) + num(s.oricons).replace('<td', '<td' + span) : ''; }
       return (s.items.length ? s.items : [null]).map(function (it, k) {
         var name = it ? esc(summary([it])) : '';
-        return '<tr>' + (k ? '' : '<td' + span + '>' + esc(s.number) + '</td><td' + span + '>' + esc(s.name) + '</td>') +
+        return '<tr>' + (k ? '' : '<td' + span + '>' + esc(s.number) + '</td><td' + span + '>' + esc(s.name || (s.number ? '' : '店舗なし')) + '</td>') +
           '<td>' + (it && !it.ready ? '<b>' + name + '</b>' : name) + '</td>' +
           '<td>' + (!it ? '' : it.ready ? '済' : '<span class="ng">在庫なし</span>') + '</td>' + tail(!k) + '</tr>';
       }).join('');
