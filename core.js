@@ -365,7 +365,7 @@ var Core = (function () {
     var trip = need(st.trips, tripId, '便');
     var L = load(st, tripId);
     function num(n) { return '<td class="num">' + n + '</td>'; }
-    // 品目ごとに1行。準備できていないものは「在庫なし」か「一部 30/50」を枠で囲み、品目も太字にする
+    // 品目ごとに1行。準備できていないものは「在庫なし」か「一部 30/50」を枠で囲む（文字は太くしない）
     function state(it) {
       if (!it) return '';
       var d = doneOf(it);
@@ -378,7 +378,7 @@ var Core = (function () {
       return (s.items.length ? s.items : [null]).map(function (it, k) {
         var name = it ? esc(summary([it])) : '';
         return '<tr>' + (k ? '' : '<td' + span + '>' + esc(s.number) + '</td><td' + span + '>' + esc(s.name || (s.number ? '' : '店舗なし')) + '</td>') +
-          '<td>' + (it && !it.ready ? '<b>' + name + '</b>' : name) + '</td>' +
+          '<td>' + name + '</td>' +
           '<td>' + state(it) + '</td>' + tail(!k) + '</tr>';
       }).join('');
     }).join('') || '<tr><td colspan="6">明細なし</td></tr>';
@@ -393,7 +393,7 @@ var Core = (function () {
       '<tr class="total"><td colspan="4">小計</td>' + num(L.shipCarts) + num(L.shipOricons) + '</tr></table>' +
       '<h2>商品集計</h2><table><tr><th>分類</th><th>カテゴリー</th>' + nh + sums +
       '<tr class="total"><td colspan="2">小計</td>' + num(L.sumCarts) + num(L.sumOricons) + '</tr></table>' +
-      '<h2>合計</h2><table><tr><th></th>' + nh + '<tr class="total"><td>合計</td>' + num(L.carts) + num(L.oricons) + '</tr></table>';
+      '<h2>合計</h2><table><tr><th></th>' + nh.replace('カゴ車', '使用カゴ車').replace('オリコン', '使用オリコン') + '<tr class="total"><td>合計</td>' + num(L.carts) + num(L.oricons) + '</tr></table>';
   }
 
   return {

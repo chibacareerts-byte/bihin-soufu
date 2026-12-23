@@ -799,7 +799,7 @@ function fitSheet(tripId) {
   set(fit);
   return fit;
 }
-const VERSION = 'soufu-v21'; // sw.js の CACHE と同じ番号にする
+const VERSION = 'soufu-v22'; // sw.js の CACHE と同じ番号にする
 /** 開いたままの画面も、新しい版が出たら自動で切り替える。入力中・取り消し待ち・操作中は待つ */
 function keepFresh(sw) {
   let had = !!sw.controller, timer = 0, touched = 0;

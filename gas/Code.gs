@@ -311,7 +311,7 @@ function createPdf_(tripId, fit) {
     'body{font-family:sans-serif;color:#000;margin:4mm;overflow-wrap:anywhere;font-size:' + z.font + ';line-height:' + z.line + '}' +
     'h1{font-size:1.45em;margin:0}h2{font-size:1.09em;margin:1.2em 0 .4em}p{margin:0}' +
     'table{border-collapse:collapse;width:100%}th,td{border:1px solid #000;padding:' + z.pad + ' .55em;text-align:left}tr{break-inside:avoid}th{white-space:nowrap}' +
-    '.num{text-align:right;white-space:nowrap}.total{font-weight:bold}.over{border:2px solid #000;padding:0 .55em}.ng{font-weight:bold;border:2px solid #000;padding:0 .36em;white-space:nowrap}</style></head><body>' + body + '</body></html>';
+    '.num{text-align:right;white-space:nowrap}.total{font-weight:bold}.over{border:2px solid #000;padding:0 .55em}.ng{border:2px solid #000;padding:0 .36em;white-space:nowrap}</style></head><body>' + body + '</body></html>';
   var name = ('回収便_' + trip.date.replace(/-/g, '') + '_' + trip.time.replace(':', ''))
     .replace(/[\\\/:*?"<>|]/g, '_') + '.pdf';
   var blob = HtmlService.createHtmlOutput(html).getAs(MimeType.PDF).setName(name);
@@ -690,7 +690,7 @@ var Core = (function () {
     var trip = need(st.trips, tripId, '便');
     var L = load(st, tripId);
     function num(n) { return '<td class="num">' + n + '</td>'; }
-    // 品目ごとに1行。準備できていないものは「在庫なし」か「一部 30/50」を枠で囲み、品目も太字にする
+    // 品目ごとに1行。準備できていないものは「在庫なし」か「一部 30/50」を枠で囲む（文字は太くしない）
     function state(it) {
       if (!it) return '';
       var d = doneOf(it);
@@ -703,7 +703,7 @@ var Core = (function () {
       return (s.items.length ? s.items : [null]).map(function (it, k) {
         var name = it ? esc(summary([it])) : '';
         return '<tr>' + (k ? '' : '<td' + span + '>' + esc(s.number) + '</td><td' + span + '>' + esc(s.name || (s.number ? '' : '店舗なし')) + '</td>') +
-          '<td>' + (it && !it.ready ? '<b>' + name + '</b>' : name) + '</td>' +
+          '<td>' + name + '</td>' +
           '<td>' + state(it) + '</td>' + tail(!k) + '</tr>';
       }).join('');
     }).join('') || '<tr><td colspan="6">明細なし</td></tr>';
@@ -718,7 +718,7 @@ var Core = (function () {
       '<tr class="total"><td colspan="4">小計</td>' + num(L.shipCarts) + num(L.shipOricons) + '</tr></table>' +
       '<h2>商品集計</h2><table><tr><th>分類</th><th>カテゴリー</th>' + nh + sums +
       '<tr class="total"><td colspan="2">小計</td>' + num(L.sumCarts) + num(L.sumOricons) + '</tr></table>' +
-      '<h2>合計</h2><table><tr><th></th>' + nh + '<tr class="total"><td>合計</td>' + num(L.carts) + num(L.oricons) + '</tr></table>';
+      '<h2>合計</h2><table><tr><th></th>' + nh.replace('カゴ車', '使用カゴ車').replace('オリコン', '使用オリコン') + '<tr class="total"><td>合計</td>' + num(L.carts) + num(L.oricons) + '</tr></table>';
   }
 
   return {

@@ -311,7 +311,7 @@ function createPdf_(tripId, fit) {
     'body{font-family:sans-serif;color:#000;margin:4mm;overflow-wrap:anywhere;font-size:' + z.font + ';line-height:' + z.line + '}' +
     'h1{font-size:1.45em;margin:0}h2{font-size:1.09em;margin:1.2em 0 .4em}p{margin:0}' +
     'table{border-collapse:collapse;width:100%}th,td{border:1px solid #000;padding:' + z.pad + ' .55em;text-align:left}tr{break-inside:avoid}th{white-space:nowrap}' +
-    '.num{text-align:right;white-space:nowrap}.total{font-weight:bold}.over{border:2px solid #000;padding:0 .55em}.ng{font-weight:bold;border:2px solid #000;padding:0 .36em;white-space:nowrap}</style></head><body>' + body + '</body></html>';
+    '.num{text-align:right;white-space:nowrap}.total{font-weight:bold}.over{border:2px solid #000;padding:0 .55em}.ng{border:2px solid #000;padding:0 .36em;white-space:nowrap}</style></head><body>' + body + '</body></html>';
   var name = ('回収便_' + trip.date.replace(/-/g, '') + '_' + trip.time.replace(':', ''))
     .replace(/[\\\/:*?"<>|]/g, '_') + '.pdf';
   var blob = HtmlService.createHtmlOutput(html).getAs(MimeType.PDF).setName(name);
