@@ -502,7 +502,7 @@ function itemFields(items) {
   const past = new Map();
   [...view.requests, ...view.shipments].forEach(r => r.items.forEach(i => past.set(i.name, (past.get(i.name) || 0) + 1)));
   const names = [...past].sort((a, b) => b[1] - a[1]).map(x => x[0]).filter(n => !CONTENTS.includes(n)).slice(0, 40);
-  return `<fieldset><legend>品目</legend><div class="chips">${CONTENTS.concat(names.slice(0, 3)).map(c => `<button type="button" data-act="item-chip" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div><div id="items">${(items.length ? items : [blankItem()]).map(itemRow).join('')}</div><button type="button" class="text" style="padding-left:0" data-act="item-add">${ico('plus')}品目を追加</button><datalist id="contents">${CONTENTS.concat(names).map(c => `<option value="${esc(c)}">`).join('')}</datalist></fieldset>`;
+  return `<fieldset><legend>品目</legend><div class="chips col">${CONTENTS.map(c => `<button type="button" data-act="item-chip" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div><div id="items">${(items.length ? items : [blankItem()]).map(itemRow).join('')}</div><button type="button" class="text" style="padding-left:0" data-act="item-add">${ico('plus')}品目を追加</button><datalist id="contents">${CONTENTS.concat(names).map(c => `<option value="${esc(c)}">`).join('')}</datalist></fieldset>`;
 }
 function readItems(f) {
   return $$('.item', f).map(r => ({ id: r.dataset.item, name: $('[name=iname]', r).value.trim(), qty: half($('[name=iqty]', r).value) })).filter(i => i.name || i.qty);

@@ -166,6 +166,7 @@ input[type=date].in, input[type=time].in { appearance: none; -webkit-appearance:
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .chips button { max-width: 100%; min-height: 44px; padding: 4px 14px; border: 1px solid var(--edge); border-radius: 22px; background: transparent; font-size: 14px; }
+.chips.col { display: grid; grid-template-columns: minmax(0, 1fr); margin-bottom: 12px; } .chips.col button { min-height: 46px; border-radius: 6px; font-size: 15px; font-weight: 700; }
 .chips button:active { background: var(--amber); color: var(--on); }
 .item { display: grid; grid-template-columns: minmax(0, 1fr) 68px 44px; gap: 6px; margin-top: 8px; } .item button { display: grid; place-items: center; border: 0; background: none; color: var(--sub); padding: 0; } .item .i { width: 22px; height: 22px; }
 .pick { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; min-height: 48px; padding: 9px 12px; border: 1px solid var(--edge); border-radius: 4px; margin-top: 8px; cursor: pointer; }
