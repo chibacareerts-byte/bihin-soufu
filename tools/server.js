@@ -165,7 +165,7 @@ function reply_(state, have, results) {
   var body = JSON.stringify(state);
   var digest = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, body, Utilities.Charset.UTF_8));
   // cats: このサーバーが受け付けるカテゴリー。画面はこれを見て、使えるものだけを出す
-  var out = { ok: true, digest: digest, results: results, cats: Core.CATEGORIES };
+  var out = { ok: true, digest: digest, results: results, cats: Core.CATEGORIES, can: ['sum.move'] };
   if (digest !== have) out.state = state;
   return out;
 }

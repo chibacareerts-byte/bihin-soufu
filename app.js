@@ -114,7 +114,7 @@ async function sync() {
   if (res && res.ok) {
     tries = 0; status = 'ok'; problem = '';
     if (res.state) saved = { state: res.state, digest: res.digest };
-    saved.cats = res.cats || [];
+    saved.cats = res.cats || []; saved.can = res.can || [];
     saved.at = Date.now();
     const done = new Map((res.results || []).map(r => [r.seq, r]));
     const bad = ops.filter(o => done.has(o.seq) && !done.get(o.seq).ok);
@@ -138,7 +138,7 @@ async function sync() {
 }
 function describe(op) {
   const set = op.set || {};
-  const names = { 'store.save': '店舗の保存', 'store.delete': '店舗の削除', 'trip.save': '便の保存', 'trip.delete': '便の削除', 'ship.save': '明細の保存', 'ship.ready': '準備のチェック', 'ship.delete': '明細の削除', 'sum.set': '商品集計の入力', 'tally.set': '店舗の集計の入力', 'tally.apply': '集計の便への反映', 'req.save': '依頼の保存', 'req.ready': '準備のチェック', 'req.delete': '依頼の削除', 'req.assign': '依頼の振り分け', 'req.unassign': '振り分けの取り消し' };
+  const names = { 'store.save': '店舗の保存', 'store.delete': '店舗の削除', 'trip.save': '便の保存', 'trip.delete': '便の削除', 'ship.save': '明細の保存', 'ship.ready': '準備のチェック', 'ship.delete': '明細の削除', 'sum.set': '商品集計の入力', 'sum.move': '商品集計を別の便へ移す操作', 'tally.set': '店舗の集計の入力', 'tally.apply': '集計の便への反映', 'req.save': '依頼の保存', 'req.ready': '準備のチェック', 'req.delete': '依頼の削除', 'req.assign': '依頼の振り分け', 'req.unassign': '振り分けの取り消し' };
   const detail = [set.number, set.name, set.date, set.time, set.items && Core.summary(set.items), set.carts !== undefined && 'カゴ車' + set.carts, set.oricons !== undefined && 'オリコン' + set.oricons,
     op.classification, op.rows && op.rows.map(r => r.category + ' カゴ車' + r.carts + ' オリコン' + r.oricons).join('、')].filter(Boolean).join(' ');
   return names[op.type] + (detail ? '：' + detail : '');
@@ -176,6 +176,11 @@ function dayLabel(s) {
 }
 /** 画面に出すカテゴリー。「返品」はサーバーが対応済みのときだけ出す（未対応だと保存を断られるため） */
 const cats = () => CATEGORIES.filter(c => c !== '返品' || conn.mode === 'local' || (saved.cats || []).includes(c));
+/** 入力するのは新店店間移動だけ。ほかの分類は、以前の入力が残っている便でだけ出す（見えない台数を残さないため） */
+const MAIN = CLASSES[0];
+const classesOf = tripId => CLASSES.filter(c => c === MAIN || view.summaries.some(s => s.tripId === tripId && s.classification === c));
+const clsOf = tripId => (classesOf(tripId).includes(ui.cls) ? ui.cls : MAIN);
+const canMove = () => conn.mode === 'local' || (saved.can || []).includes('sum.move');
 const storeOf = id => Core.find(view.stores, id) || { id: '', number: '', name: '店舗なし' };
 const full = s => esc((s.number + ' ' + s.name).trim());
 const byTime = (a, b) => (a.date + a.time < b.date + b.time ? -1 : a.date + a.time > b.date + b.time ? 1 : 0);
@@ -215,15 +220,14 @@ function cells(L) {
   for (let i = 0; i < n; i++) c += '<i class="' + (i >= TRUCK_LIMIT ? 'o' : i < L.carts ? 's' : '') + '"></i>';
   return `<div class="cells" role="img" aria-label="カゴ車 ${L.carts}台、上限${TRUCK_LIMIT}台">${c}</div>`;
 }
-function left(L) {
+/** 案内板の1行：トラックと時刻、使うカゴ車、残り台数。数字は右ぞろえで、桁が変わっても動かない */
+function dep(t, L) {
   const r = TRUCK_LIMIT - L.carts;
-  return r < 0 ? `<span class="left over">超過<span class="b">${-r}</span></span>` : r === 0 ? '<span class="left">満車<span class="b">0</span></span>' : `<span class="left">あと<span class="b">${r}</span></span>`;
+  return `<span class="trip">${ico('truck')}<span class="b time">${clock(t.time)}</span><span class="cell"><span class="ic">${ico('cart')}使用</span><span class="b">${L.carts}</span></span><span class="cell ${r < 0 ? 'over' : ''}"><span>${r < 0 ? '超過' : r ? '残り' : '満車'}</span><span class="b">${Math.abs(r)}</span></span></span>`;
 }
 /** 店舗の便。id が 'none' なら、店舗が決まっていない便。 */
 const tripsOf = id => view.trips.filter(t => (id === 'none' ? !Core.find(view.stores, t.storeId) : t.storeId === id)).sort(byTime);
 const tallyOf = id => view.tallies.filter(x => x.storeId === id && (x.carts || x.oricons));
-/** 案内板の1行：時刻・あと何台 */
-const dep = (t, L) => `<span class="dep"><span class="b time">${clock(t.time)}</span>${left(L)}`;
 /** kind を付けると数字を右ぞろえの決まった幅にする（桁が変わっても位置がずれない） */
 const qty = (label, n, kind) => `<span class="qty">${label} <span class="b ${kind || ''}">${n}</span></span>`;
 function stepper(label, value, data) {
@@ -256,7 +260,7 @@ function tripRows(storeId, cur) {
   list.forEach(t => {
     const L = Core.load(view, t.id);
     if (t.date !== day) { html += (day ? '</ul>' : '') + `<h2 class="day">${dayLabel(t.date)}</h2><ul class="rows">`; day = t.date; }
-    html += `<li><a class="row" href="#/trips/${esc(t.id)}" ${t.id === cur ? 'aria-current="true"' : ''}>${dep(t, L)}<span class="meta cols">${qty('カゴ車', L.carts, 'w2')}${qty('オリコン', L.oricons, 'w3')}${qty('準備', L.items ? L.ready + '/' + L.items : '–', 'w5')}</span></span></a></li>`;
+    html += `<li><a class="row" href="#/trips/${esc(t.id)}" ${t.id === cur ? 'aria-current="true"' : ''}>${dep(t, L)}</a></li>`;
   });
   return html + '</ul>';
 }
@@ -269,12 +273,10 @@ function tripPage(t) {
   const ships = `${L.shipments.length ? `<ul class="rows" style="border-top:0">${L.shipments.map(s => `<li class="row"><div class="line"><span class="b no">${esc(s.number)}</span><span class="name">${esc(s.name)}</span><button class="text" data-act="ship-edit" data-id="${esc(s.id)}">${ico('edit')}編集</button></div><div class="line"><span class="qs">${qty('カゴ車', s.carts, 'w2')}${qty('オリコン', s.oricons, 'w3')}</span><button class="text mv" data-act="ship-move" data-id="${esc(s.id)}">${ico('assign')}便を移す</button></div>${checks('ship', s, s.items)}${s.items.length > 2 && !Core.allReady(s.items) ? `<button class="text" style="padding-left:0" data-act="ship-all" data-id="${esc(s.id)}">${ico('check')}すべて準備済みにする</button>` : ''}</li>`).join('')}</ul>` : `<div class="empty">${ico('crate')}<p>まだ明細がありません。</p></div>`}
   ${waiting ? `<div class="btns"><a class="btn small" href="#/requests">${ico('memo')}未振分の依頼 ${waiting}件を見る</a></div>` : ''}`;
   const sums = `${counted.length ? `<div class="panel" style="margin-top:16px"><p class="sub">店舗で数えた商品を、この便に足せます。</p><ul>${counted.map(s => `<li class="add"><span><b>${full(s)}</b><br>${qty('カゴ車', tallyOf(s.id).reduce((a, x) => a + x.carts, 0))}　${qty('オリコン', tallyOf(s.id).reduce((a, x) => a + x.oricons, 0))}</span><button class="btn small" data-act="tally-apply" data-store="${esc(s.id)}" data-trip="${esc(t.id)}">${ico('assign')}足す</button></li>`).join('')}</ul></div>` : ''}
-  <div class="panel" style="margin-top:16px">${seg('cls', ui.cls, CLASSES.map(c => {
-    const n = view.summaries.filter(s => s.tripId === t.id && s.classification === c).reduce((a, s) => a + s.carts, 0);
-    return [c, c + `<br><span class="n">${n}台</span>`];
-  }))}${catGrid('sum', c => Core.getSummary(view, t.id, ui.cls, c))}</div>`;
+  <div class="panel" style="margin-top:16px">${classesOf(t.id).length > 1 ? seg('cls', clsOf(t.id), classesOf(t.id).map(c => [c, c])) : `<h2 class="h2" style="margin:0">${MAIN}</h2>`}${catGrid('sum', c => Core.getSummary(view, t.id, clsOf(t.id), c))}</div>
+  ${canMove() && L.sumCarts + L.sumOricons ? `<div class="btns"><button class="btn" style="flex:1" data-act="sum-move">${ico('assign')}別の便に移す</button></div>` : ''}`;
   return `<div class="head"><span class="b time">${clock(t.time)}</span><div class="who"><h2 class="n">${dayLabel(t.date)}</h2></div><button class="more" data-act="trip-menu" aria-label="日時の変更、印刷、削除">${ico('more')}</button></div>
-  <div class="load ${rest < 0 ? 'over' : ''}"><div class="say"><span>${rest < 0 ? 'カゴ車が超過' : rest ? 'カゴ車の空き' : '満車です'}</span><span class="big"><span class="b">${Math.abs(rest)}</span>台</span></div>${cells(L)}
+  <div class="load ${rest < 0 ? 'over' : ''}"><div class="say"><span>${rest < 0 ? 'カゴ車が超過' : rest ? 'カゴ車の空き' : '満車です'}</span><span class="big"><span class="b">${Math.abs(rest)}</span>台</span></div>${cells(L)}${rest < 0 && L.sumCarts && canMove() ? `<button class="btn" style="width:100%;margin-top:12px" data-act="sum-move">${ico('assign')}超過した${-rest}台を別の便に移す</button>` : ''}
   <dl class="stats"><div><dt>カゴ車</dt><dd class="b">${L.carts}<small>/${TRUCK_LIMIT}</small></dd></div><div><dt>オリコン</dt><dd class="b">${L.oricons}</dd></div><div><dt>準備</dt><dd class="b">${L.ready}<small>/${L.items}</small></dd></div></dl></div>
   ${seg('pane', ui.pane, [['ship', `送付明細 ${L.shipCarts}台`], ['sum', `商品集計 ${L.sumCarts}台`]])}
   ${ui.pane === 'sum' ? sums : ships}<div class="end"></div>
@@ -305,11 +307,17 @@ function storeList(cur) {
   if (loose) rows.push(`<li><a class="row" href="#/stores/none" ${cur === 'none' ? 'aria-current="true"' : ''}><span class="dep"><span class="name" style="grid-column:1/3">店舗が決まっていない便</span>${ico('go')}<span class="meta">${loose}便</span></span></a></li>`);
   return rows.length ? `<ul class="rows first">${rows.join('')}</ul>` : `<div class="empty">${ico('store')}<p>はじめに店舗を登録してください。<br>店舗の中に便を作っていきます。</p></div>`;
 }
+/** レンタルの残り＝借りた数から、この店舗の全部の便（過去も含む）で使う数を引いたもの */
+function rentalLeft(s) {
+  const used = tripsOf(s.id).reduce((a, t) => { const L = Core.load(view, t.id); return { c: a.c + L.carts, o: a.o + L.oricons }; }, { c: 0, o: 0 });
+  const cell = (icon, label, all, n, unit) => !all ? `<div><dt class="ic">${ico(icon)}${label}</dt><dd class="sub">レンタルなし</dd></div>` : `<div class="${n > all ? 'warn' : ''}"><dt class="ic">${ico(icon)}${label}${n > all ? 'の不足' : 'の残り'}</dt><dd><span class="b">${Math.abs(all - n)}</span><span class="sub n">/ ${all}${unit}</span></dd></div>`;
+  return `<dl class="rental">${cell('cart', 'カゴ車', s.rentalCarts, used.c, '台')}${cell('crate', 'オリコン', s.rentalOricons, used.o, '個')}</dl>`;
+}
 function storePage(s) {
   if (!s.id) return `<div class="head"><div class="who"><h2>店舗が決まっていない便</h2><p class="sub">便を開き、右上の「︙」から店舗を選べます。</p></div></div>${whenSeg()}${tripRows('none')}<div class="pad"></div>`;
   const tally = ui.when === 'tally';
   return `<div class="shop"><span class="b">${esc(s.number)}</span><h2>${esc(s.name)}</h2><button class="text" data-act="store-edit">${ico('edit')}編集</button></div>
-  <dl class="rental"><div><dt>レンタルカゴ車</dt><dd><span class="b">${s.rentalCarts}</span>台</dd></div><div><dt>レンタルオリコン</dt><dd><span class="b">${s.rentalOricons}</span>個</dd></div></dl>
+  ${rentalLeft(s)}
   ${whenSeg(true)}
   ${tally ? `<p class="sub" style="margin-top:14px">売場で数えた台数を入れておき、あとで便にまとめて足せます。</p>${catGrid('tally', c => Core.find(view.tallies, s.id + ':' + c) || { carts: 0, oricons: 0 })}` : tripRows(s.id)}<div class="end"></div>
   <div class="bar">${tally ? `<button class="btn main" data-act="tally-apply" data-store="${esc(s.id)}" ${tallyOf(s.id).length ? '' : 'disabled'}>${ico('assign')}集計を便に反映</button>` : `<button class="btn main" data-act="trip-new" data-store="${esc(s.id)}">${ico('plus')}便を追加</button>`}</div>`;
@@ -531,7 +539,7 @@ function reqForm(old) {
   wireStore(f);
 }
 function tripPicks(list, sel) {
-  return `<fieldset><legend>便</legend>${list.map(t => { const L = Core.load(view, t.id); return `<label class="pick"><input type="radio" name="trip" value="${esc(t.id)}" ${t.id === sel ? 'checked' : ''}><span><span class="sub n">${esc(storeOf(t.storeId).name)}　${dayLabel(t.date)}</span>${dep(t, L)}</span></span></label>`; }).join('')}</fieldset>`;
+  return `<fieldset><legend>便</legend>${list.map(t => { const L = Core.load(view, t.id); return `<label class="pick"><input type="radio" name="trip" value="${esc(t.id)}" ${t.id === sel ? 'checked' : ''}><span><span class="sub n">${esc(storeOf(t.storeId).name)}　${dayLabel(t.date)}</span>${dep(t, L)}</span></label>`; }).join('')}</fieldset>`;
 }
 const upcoming = () => view.trips.filter(t => t.date >= ymd(new Date())).sort(byTime);
 function assignForm(r) {
@@ -551,18 +559,49 @@ function moveForm(ship) {
   const list = upcoming().filter(t => t.id !== ship.tripId);
   if (!list.length) return toast('ほかに今日以降の便がありません', '便を追加', () => tripForm(null, from.storeId));
   list.sort((a, b) => (b.storeId === from.storeId) - (a.storeId === from.storeId) || byTime(a, b)); // 同じ店舗の便を先に
-  openForm('どの便に移しますか？', `<p>${full(ship)}<br><span class="sub">カゴ車 ${ship.carts}台　オリコン ${ship.oricons}個</span></p><div>${list.map(t => `<button type="button" class="pick to" data-act="ship-to" data-id="${esc(ship.id)}" data-trip="${esc(t.id)}"><span class="sub n">${esc(storeOf(t.storeId).name)}　${dayLabel(t.date)}</span>${dep(t, Core.load(view, t.id))}</span></button>`).join('')}</div>`, '', () => false);
+  openForm('どの便に移しますか？', `<p>${full(ship)}<br><span class="sub">カゴ車 ${ship.carts}台　オリコン ${ship.oricons}個</span></p><div>${list.map(t => `<button type="button" class="pick to" data-act="ship-to" data-id="${esc(ship.id)}" data-trip="${esc(t.id)}"><span class="sub n">${esc(storeOf(t.storeId).name)}　${dayLabel(t.date)}</span>${dep(t, Core.load(view, t.id))}</button>`).join('')}</div>`, '', () => false);
+}
+/** 商品集計を別の便へ移す。超過しているときは、超過分をあらかじめ入れておく。 */
+function sumMoveForm(tripId) {
+  const from = Core.find(view.trips, tripId), cls = clsOf(tripId), L = Core.load(view, tripId);
+  const have = CATEGORIES.map(c => ({ c, ...Core.getSummary(view, tripId, cls, c) })).filter(x => x.carts || x.oricons);
+  const list = upcoming().filter(t => t.id !== tripId).sort((a, b) => (b.storeId === from.storeId) - (a.storeId === from.storeId) || byTime(a, b));
+  if (!list.length) return toast('ほかに今日以降の便がありません', '便を追加', () => tripForm(null, from.storeId));
+  const over = Math.max(0, L.carts - TRUCK_LIMIT);
+  const room = id => Math.max(0, TRUCK_LIMIT - Core.load(view, id).carts);
+  const first = list.find(t => room(t.id) >= Math.max(1, over)) || list.find(t => room(t.id)) || list[0];
+  /** n台を下のカテゴリーから順に割り当てる */
+  const plan = n => { const o = {}; [...have].reverse().forEach(x => { o[x.c] = Math.min(x.carts, n); n -= o[x.c]; }); return o; };
+  const start = plan(Math.min(over, room(first.id)));
+  const f = openForm('商品を別の便に移す', `${over ? `<p>カゴ車が<b class="warn">${over}台超過</b>しています。移す先の空きに合わせて、台数を入れてあります。</p>` : ''}<fieldset><legend>移す数</legend><div class="grid"><span></span><span class="h">カゴ車</span><span class="h">オリコン</span>${have.map(x => `<span>${x.c}<br><span class="sub n" style="font-size:12px">今 ${x.carts}台・${x.oricons}個</span></span>${stepper(x.c + 'のカゴ車を移す数', start[x.c], `name="c_${x.c}"`)}${stepper(x.c + 'のオリコンを移す数', 0, `name="o_${x.c}"`)}`).join('')}</div></fieldset>${tripPicks(list, first.id).replace('<legend>便</legend>', '<legend>移す先</legend>')}`, '移す', f => {
+      const toId = val(f, 'trip');
+      dispatch({ type: 'sum.move', tripId, toId, classification: cls, rows: have.map(x => ({ id: newId(), category: x.c, carts: num(f, 'c_' + x.c), oricons: num(f, 'o_' + x.c) })) }, moved(toId));
+    });
+  // 移す先を選び直したら、空きに合わせて入れ直す（自分で台数を変えたあとは触らない）
+  let mine = false;
+  f.addEventListener('click', e => { if (e.target.closest('.step button')) mine = true; });
+  f.addEventListener('input', e => { if (e.target.closest('.step')) mine = true; });
+  f.addEventListener('change', e => {
+    if (e.target.name !== 'trip' || mine || !over) return;
+    const p = plan(Math.min(over, room(e.target.value)));
+    have.forEach(x => { const i = f.elements['c_' + x.c]; i.value = p[x.c]; i.classList.toggle('zero', !p[x.c]); });
+  });
+}
+function moved(toId) {
+  const t = Core.find(view.trips, toId);
+  return `${dayLabel(t.date)} ${clock(t.time)} の便に移しました`;
 }
 function tallyForm(storeId, tripId) {
   const list = tripId ? view.trips.filter(t => t.id === tripId) : upcoming().filter(t => t.storeId === storeId);
   if (!list.length) return toast('この店舗には今日以降の便がありません', '便を追加', () => tripForm(null, storeId));
-  openForm('集計を便に反映', `<p>${full(storeOf(storeId))} の集計を便に足し、店舗側は0に戻します。</p><fieldset><legend>分類</legend>${CLASSES.map(c => `<label class="pick"><input type="radio" name="cls" value="${c}" ${c === ui.cls ? 'checked' : ''}><span>${c}</span></label>`).join('')}</fieldset>${tripPicks(list, list.length === 1 ? list[0].id : '')}`, '反映', f => {
+  openForm('集計を便に反映', `<p>${full(storeOf(storeId))} の集計を便に足し、店舗側は0に戻します。</p>${tripPicks(list, list.length === 1 ? list[0].id : '')}`, '反映', f => {
     const id = val(f, 'trip');
     if (!id) throw new Error('便を選んでください');
     const ids = {}; CATEGORIES.forEach(c => { ids[c] = newId(); });
-    ui.cls = val(f, 'cls');
-    dispatch({ type: 'tally.apply', storeId, tripId: id, classification: ui.cls, ids });
-    toast('便に反映しました');
+    dispatch({ type: 'tally.apply', storeId, tripId: id, classification: MAIN, ids });
+    const over = Core.load(view, id).carts - TRUCK_LIMIT;
+    if (over > 0 && canMove()) toast(`反映しました。カゴ車が${over}台超過です`, '別の便に移す', () => { location.hash = '#/trips/' + id; sumMoveForm(id); });
+    else toast('便に反映しました' + (over > 0 ? `。カゴ車が${over}台超過です` : ''));
   });
 }
 
@@ -575,7 +614,7 @@ function commitNumber(inp) {
   const k = inp.dataset.num;
   if (!k || String(v) === inp.getAttribute('value')) return;
   const { id } = route(), cat = inp.dataset.cat;
-  if (k === 'sum') act({ type: 'sum.set', tripId: id, classification: ui.cls, rows: [{ id: newId(), category: cat, ...Core.getSummary(view, id, ui.cls, cat), [inp.dataset.f]: v }] });
+  if (k === 'sum') act({ type: 'sum.set', tripId: id, classification: clsOf(id), rows: [{ id: newId(), category: cat, ...Core.getSummary(view, id, clsOf(id), cat), [inp.dataset.f]: v }] });
   else { const t = Core.find(view.tallies, id + ':' + cat) || { carts: 0, oricons: 0 }; act({ type: 'tally.set', storeId: id, rows: [{ category: cat, carts: t.carts, oricons: t.oricons, [inp.dataset.f]: v }] }); }
 }
 
@@ -605,6 +644,7 @@ const ACTS = {
   'ship-edit': d => shipForm(Core.find(view.shipments, d.id)),
   'ship-all': d => act({ type: 'ship.ready', id: d.id, ready: true }),
   'ship-del': d => { dlg.close(); const s = Core.find(view.shipments, d.id); act({ type: 'ship.delete', id: d.id }, s.requestId ? '依頼を未振分に戻しました' : '明細を削除しました'); },
+  'sum-move': () => sumMoveForm(route().id),
   'ship-move': d => moveForm(Core.find(view.shipments, d.id)),
   'ship-to': d => {
     dlg.close();
