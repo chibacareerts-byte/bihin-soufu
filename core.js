@@ -348,7 +348,7 @@ var Core = (function () {
     var trip = need(st.trips, tripId, '便');
     var L = load(st, tripId);
     function num(n) { return '<td class="num">' + n + '</td>'; }
-    // 品目ごとに1行。準備できていないものは「未準備」を枠で囲み、品目も太字にする
+    // 品目ごとに1行。準備できていないものは「在庫なし」を枠で囲み、品目も太字にする
     var ships = L.shipments.map(function (s) {
       var n = s.items.length || 1, span = ' rowspan="' + n + '"';
       function tail(first) { return first ? num(s.carts).replace('<td', '<td' + span) + num(s.oricons).replace('<td', '<td' + span) : ''; }
@@ -356,7 +356,7 @@ var Core = (function () {
         var name = it ? esc(summary([it])) : '';
         return '<tr>' + (k ? '' : '<td' + span + '>' + esc(s.number) + '</td><td' + span + '>' + esc(s.name) + '</td>') +
           '<td>' + (it && !it.ready ? '<b>' + name + '</b>' : name) + '</td>' +
-          '<td>' + (!it ? '' : it.ready ? '済' : '<span class="ng">未準備</span>') + '</td>' + tail(!k) + '</tr>';
+          '<td>' + (!it ? '' : it.ready ? '済' : '<span class="ng">在庫なし</span>') + '</td>' + tail(!k) + '</tr>';
       }).join('');
     }).join('') || '<tr><td colspan="6">明細なし</td></tr>';
     var rest = L.items - L.ready;
@@ -367,7 +367,7 @@ var Core = (function () {
     return '<h1>' + esc(trip.date) + ' ' + esc(timeLabel(trip.time)) + '</h1>' +
       '<p>カゴ車 ' + L.carts + '/' + TRUCK_LIMIT +
       '台　オリコン ' + L.oricons + '個' + (L.carts > TRUCK_LIMIT ? '　<b class="over">上限超過</b>' : '') + '</p>' +
-      (!L.items ? '' : rest ? '<p class="todo">未準備の品目が' + rest + '件あります（準備 ' + L.ready + '/' + L.items + '）</p>' : '<p>準備 ' + L.ready + '/' + L.items + '　すべて準備済み</p>') +
+      (!L.items ? '' : rest ? '<p class="todo">在庫なしの品目が' + rest + '件あります（準備 ' + L.ready + '/' + L.items + '）</p>' : '<p>準備 ' + L.ready + '/' + L.items + '　すべて準備済み</p>') +
       '<h2>送付明細</h2><table><tr><th>店舗番号</th><th>店舗名</th><th>内容</th><th>準備</th>' + nh + ships +
       '<tr class="total"><td colspan="4">小計</td>' + num(L.shipCarts) + num(L.shipOricons) + '</tr></table>' +
       '<h2>商品集計</h2><table><tr><th>分類</th><th>カテゴリー</th>' + nh + sums +
